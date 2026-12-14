@@ -63,14 +63,17 @@ export async function handleQuestion(s: State, question: string): Promise<Messag
   if (rule?.topic === "health") {
     const p = policy(s, "health");
     const item = addItem(s, { kind: "urgent", topic: "health", question, sources: p ? [ref(p)] : [] });
+    const first = CENTER.director.split(" ")[0];
     const m = ai(s, {
-      text: `I've alerted ${CENTER.director} (${CENTER.directorTitle}) right now. A person decides on anything health related, not me, and I can't give medical advice.\n\nHere is the center's illness policy so you have it while you wait:`,
+      text: `${healthLead(question)} I've asked ${first} to confirm for ${FAMILY.child}.`,
       card: p ? cardFor(p) : undefined,
+      cardCollapsed: true,
       sources: p ? [ref(p)] : [],
       status: "urgent",
       flow: "health",
       itemId: item.id,
       question,
+      footnote: "Not medical advice. If you're worried, call your pediatrician; in an emergency, 911.",
     });
     log(c, "health", "escalated_urgent", "rule", p ? [p.id] : []);
     return m;
@@ -99,7 +102,7 @@ export async function handleQuestion(s: State, question: string): Promise<Messag
     rule?.topic === "medication" || rule?.topic === "incident" ? rule.topic : RUNNING_LATE.test(question) ? "late_pickup" : NOT_COMING.test(question) ? "absence" : null;
   const r = known ? knownTopic(known, s.knowledge) : await classify(question, s.knowledge);
   if (r.topic === "off_topic") {
-    const m = ai(s, { text: "I'm only the front desk for Sunnybrook, so I stick to questions about the center: hours, meals, events, tuition, pickups and policies.", status: "refused", question });
+    const m = ai(s, { text: "I'm Cubby, Sunnybrook's AI assistant, so I stick to questions about the center: hours, meals, events, tuition, pickups and policies.", status: "refused", question });
     log(c, "other", "refused", r.path);
     return m;
   }
@@ -120,8 +123,9 @@ export async function handleQuestion(s: State, question: string): Promise<Messag
     const urgent = URGENT_TOPICS.includes(topic);
     const item = addItem(s, { kind: urgent ? "urgent" : "handoff", topic, question, draft: grounded ? r.answer || undefined : undefined, sources: p ? [ref(p)] : sources });
     const m = ai(s, {
-      text: `I've passed this to ${CENTER.director}, since the center wants a person to handle it. You'll get a reply right here.${p ? "\n\nWhat the handbook says, for reference:" : ""}`,
+      text: handoffLead(topic),
       card: p ? cardFor(p) : undefined,
+      cardCollapsed: true,
       sources: p ? [ref(p)] : [],
       status: urgent ? "urgent" : "escalated",
       itemId: item.id,
@@ -215,6 +219,33 @@ function pickupCheck(c: Ctx): Message {
   return m;
 }
 
+// Answer first, then the handoff, in one or two calm sentences.
+function healthLead(q: string): string {
+  const t = q.toLowerCase();
+  if (/vomit|threw up|throw(ing)? up|puk|diarrh|stomach/.test(t)) return "Under our policy, children with vomiting or diarrhea in the last 24 hours stay home.";
+  if (/rash/.test(t)) return "Under our policy, an undiagnosed rash means staying home until a doctor has seen it.";
+  if (/pink ?eye/.test(t)) return "Under our policy, pink eye means staying home until it's been treated.";
+  if (/antibiotic/.test(t)) return "Under our policy, children come back after 24 hours on antibiotics.";
+  if (/cough|runny nose|cold/.test(t)) return "A mild cold usually isn't a reason to stay home under our policy, unless there's a fever.";
+  return "Under our policy, a temperature of 100.4 F or higher means staying home until 24 hours fever-free without fever-reducing medicine.";
+}
+
+function handoffLead(topic: TopicId): string {
+  const first = CENTER.director.split(" ")[0];
+  switch (topic) {
+    case "medication":
+      return `Teachers can give medicine, including fever reducers, only with a signed Medication Authorization Form. I've asked ${first} to follow up with you here.`;
+    case "incident":
+      return `Every injury gets a same-day incident report in the app. I've asked ${first} to reach out to you about it.`;
+    case "pickup_auth":
+      return `Staff release children only to people on your pickup list, with photo ID. I've asked ${first} to confirm.`;
+    case "enrollment":
+      return `Changes need 30 days' written notice. I've asked ${first} to follow up with you here.`;
+    default:
+      return `${first} will answer this one personally. You'll see the reply right here.`;
+  }
+}
+
 function knownTopic(topic: TopicId, knowledge: Entry[]) {
   const e = knowledge.find((k) => k.topic === topic);
   return {
@@ -230,7 +261,7 @@ function knownTopic(topic: TopicId, knowledge: Entry[]) {
 function gap(c: Ctx, path: Path, topic: TopicId = "other"): Message {
   const item = addItem(c.s, { kind: "gap", topic, question: c.question });
   const m = ai(c.s, {
-    text: `I don't see that in ${CENTER.name}'s handbook, calendar or menu, so I won't guess. I've sent your question to the front desk, and the answer will show up right here.`,
+    text: `I don't see that in ${CENTER.name}'s handbook, calendar or menu, so I won't guess. I've sent your question to the center's staff, and the answer will show up right here.`,
     status: "gap",
     itemId: item.id,
     question: c.question,
@@ -354,26 +385,25 @@ export function handleFlow(s: State, messageId: string, input: FlowInput): void 
   if (input.where === "home") s.classroom.unshift({ id: uid("c"), at: now(), classroom: FAMILY.classroom, text: `${FAMILY.child} is home sick today.` });
   parent(details.charAt(0).toUpperCase() + details.slice(1) + ".");
   const t = parseFloat(input.temp || "");
-  const ref100 = !isNaN(t) ? `For reference, the policy line for fever is 100.4 F, and you noted ${t} F.` : "";
   const hours = illness?.fields?.returnHours ?? 24;
+  const first = CENTER.director.split(" ")[0];
   ai(s, {
-    text: `Thank you. ${CENTER.director} has these details on the urgent list${input.where === "home" ? ` and ${FAMILY.teacher} knows ${FAMILY.child} is home today` : ""}. They'll confirm next steps with you here.${ref100 ? `\n\n${ref100}` : ""}${
-      input.ongoing ? `\n\nThe ${hours}-hour clock starts once the fever or symptoms stop without fever-reducing medicine. Ask me again when they do and I'll work out the earliest return.` : ""
-    }\n\nIf you're worried about ${FAMILY.child}'s health, please call your pediatrician. In an emergency, call 911.`,
+    text: input.ongoing
+      ? `Thanks, ${first} has the details${input.where === "home" ? ` and ${FAMILY.teacher} knows ${FAMILY.child} is home` : ""}. The ${hours}-hour clock starts once symptoms stop without fever-reducing medicine. Ask me then and I'll work out the return date.`
+      : `Thanks, ${first} has the details${input.where === "home" ? ` and ${FAMILY.teacher} knows ${FAMILY.child} is home` : ""}.`,
     card: calc
       ? {
           title: "Earliest return under the illness policy",
-          verdict: { label: calc.earliest, tone: "info", detail: "Earliest return under the policy · the director confirms" },
+          verdict: { label: calc.earliest, tone: "info", detail: `Earliest return if no symptoms and no fever reducers before then · ${first} confirms` },
           rows: [
-            ["Earliest return", calc.earliest],
-            ["If", `no fever or symptoms and no fever-reducing medicine before then`],
+            ...(!isNaN(t) ? ([["Your reading", `${t} F (policy line 100.4 F)`]] as [string, string][]) : []),
             ["How", calc.note],
-            ["Confirmed by", `${CENTER.director} (a person decides)`],
           ],
         }
       : undefined,
     sources: illness ? [ref(illness)] : [],
     status: "urgent",
+    footnote: "Not medical advice. If you're worried, call your pediatrician; in an emergency, 911.",
   });
 }
 
@@ -390,7 +420,7 @@ export function giveFeedback(s: State, messageId: string, value: "up" | "down"):
       kind: "gap",
       topic: l?.topic ?? "other",
       question: m.question,
-      details: "Parent marked the front desk's answer as not helpful.",
+      details: "Parent marked Cubby's answer as not helpful.",
       draft: m.text || undefined,
     });
   }

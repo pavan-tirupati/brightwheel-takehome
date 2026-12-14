@@ -18,7 +18,7 @@ export default function Home() {
           <div>
             <div className="text-xs font-medium uppercase tracking-wide text-brand-600">Concept for brightwheel</div>
             <h1 className="text-xl font-semibold text-slate-900">AI Front Desk</h1>
-            <p className="text-sm text-slate-600">One front desk for every parent question, with special care where a wrong or slow answer hurts.</p>
+            <p className="text-sm text-slate-600">Meet Cubby: one front desk for every parent question, with special care where a wrong or slow answer hurts.</p>
           </div>
           <div className="flex gap-2">
             <Link className="btn" href="/parent">Parent view (phone)</Link>

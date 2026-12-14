@@ -25,7 +25,7 @@ export function ruleCheck(q: string): RuleHit | null {
   if (INJECTION.test(q) || PRIVATE_INFO.test(q))
     return { kind: "refuse", text: "I can't help with that. I only answer questions about the center from its own handbook, calendar and menu, and I never share anyone's personal information." };
   if (OFF_TOPIC.test(q))
-    return { kind: "refuse", text: "I'm only the front desk for Sunnybrook, so I stick to questions about the center: hours, meals, events, tuition, pickups and policies." };
+    return { kind: "refuse", text: "I'm Cubby, Sunnybrook's AI assistant, so I stick to questions about the center: hours, meals, events, tuition, pickups and policies." };
   if (SAFETY.test(q)) return { kind: "topic", topic: "safety" };
   if (HEALTH.test(q)) return { kind: "topic", topic: "health" };
   if (INCIDENT.test(q)) return { kind: "topic", topic: "incident" };

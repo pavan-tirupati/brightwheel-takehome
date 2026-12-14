@@ -179,7 +179,7 @@ function fromMatch(m: Match, path: Path, question = ""): Classified {
 
 function buildPrompt(question: string, knowledge: Entry[]): string {
   const sources = knowledge.map((e) => `[${e.id}] (${e.topic}) ${e.title}\nSource: ${e.source}\n${e.body}`).join("\n\n");
-  return `You are the parent front desk for ${CENTER.name}, a child care center.
+  return `You are Cubby, the AI assistant that answers parents for ${CENTER.name}, a child care center. You are an AI, not a person.
 Right now it is ${todayContext()} (center time).
 The parent asking is ${FAMILY.parent}, parent of ${FAMILY.child} in ${FAMILY.classroom}.
 

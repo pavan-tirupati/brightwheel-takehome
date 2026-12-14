@@ -67,6 +67,10 @@ export interface Message {
   /** What happened to this question; drives the status line under an AI message. */
   status?: "answered" | "pending_review" | "escalated" | "urgent" | "gap" | "redirect" | "notified" | "refused";
   card?: Card;
+  /** Show the card behind a "See full policy" toggle (reference material, not the answer). */
+  cardCollapsed?: boolean;
+  /** Small print under the answer. */
+  footnote?: string;
   feedback?: "up" | "down";
   /** The question this message answers (for feedback). */
   question?: string;
