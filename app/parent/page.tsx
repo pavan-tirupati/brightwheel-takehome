@@ -213,7 +213,30 @@ function Flow({ m, post }: { m: Message; post: (u: string, b: unknown) => Promis
     );
   }
 
+  if (m.flow === "add_pickup") return <AddPickupForm onSubmit={send} />;
+
   return <HealthForm onSubmit={send} />;
+}
+
+function AddPickupForm({ onSubmit }: { onSubmit: (input: unknown) => void }) {
+  const [name, setName] = useState("");
+  const [relation, setRelation] = useState("");
+  const [scope, setScope] = useState<"today" | "permanent">("today");
+  return (
+    <div className="card mt-2 w-[92%] space-y-2 p-3 text-xs">
+      <div className="font-medium text-slate-700">Add someone to {FAMILY.child}'s pickup list</div>
+      <input className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-[16px]" placeholder="Full name (as on their photo ID)" value={name} onChange={(e) => setName(e.target.value)} />
+      <input className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-[16px]" placeholder="Relationship (e.g. neighbor, aunt)" value={relation} onChange={(e) => setRelation(e.target.value)} />
+      <div className="flex gap-2">
+        <button className={`chip ${scope === "today" ? "chip-on" : ""}`} onClick={() => setScope("today")}>Just today</button>
+        <button className={`chip ${scope === "permanent" ? "chip-on" : ""}`} onClick={() => setScope("permanent")}>Permanent</button>
+      </div>
+      <button className="btn w-full" disabled={name.trim().split(/\s+/).length < 2} onClick={() => onSubmit({ type: "add_pickup", name, relation, scope })}>
+        Send to {CENTER.director} for approval
+      </button>
+      <div className="text-[11px] text-slate-400">A person approves every addition. They'll need photo ID at the door.</div>
+    </div>
+  );
 }
 
 function LateOther({ onPick }: { onPick: (min: number) => void }) {
@@ -241,7 +264,8 @@ function HealthForm({ onSubmit }: { onSubmit: (input: unknown) => void }) {
   const [where, setWhere] = useState<"home" | "center" | null>(null);
   const [sym, setSym] = useState<string[]>([]);
   const [temp, setTemp] = useState("");
-  const [since, setSince] = useState("");
+  const [last, setLast] = useState<"" | "now" | "0" | "1" | "2">("");
+  const [lastTime, setLastTime] = useState("");
   const toggle = (s: string) => setSym((x) => (x.includes(s) ? x.filter((y) => y !== s) : [...x, s]));
   return (
     <div className="card mt-2 w-[92%] space-y-3 p-3 text-xs">
@@ -266,15 +290,28 @@ function HealthForm({ onSubmit }: { onSubmit: (input: unknown) => void }) {
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-slate-500">Temp (F)</label>
         <input inputMode="decimal" className="w-20 rounded-lg border border-slate-200 px-2 py-1 text-[16px]" placeholder="101.2" value={temp} onChange={(e) => setTemp(e.target.value)} />
-        <label className="text-slate-500">Started</label>
-        <select className="rounded-lg border border-slate-200 px-2 py-1 text-[14px]" value={since} onChange={(e) => setSince(e.target.value)}>
-          <option value="">choose</option>
-          <option value="this morning">this morning</option>
-          <option value="last night">last night</option>
-          <option value="yesterday or earlier">yesterday or earlier</option>
-        </select>
+
       </div>
-      <button className="btn w-full" disabled={!where} onClick={() => onSubmit({ type: "health", where, symptoms: sym, temp: temp.trim() || undefined, since: since || undefined })}>
+      <div>
+        <div className="mb-1 text-slate-500">When did the fever or symptom last show? (I'll work out the earliest return under the policy)</div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {([["now", "Still now"], ["0", "Earlier today"], ["1", "Yesterday"], ["2", "2 days ago"]] as const).map(([v, l]) => (
+            <button key={v} className={`chip !py-1 ${last === v ? "chip-on" : ""}`} onClick={() => setLast(v)}>
+              {l}
+            </button>
+          ))}
+          {last && last !== "now" && (
+            <input type="time" className="rounded-lg border border-slate-200 px-2 py-1 text-[14px]" value={lastTime} onChange={(e) => setLastTime(e.target.value)} />
+          )}
+        </div>
+      </div>
+      <button
+        className="btn w-full"
+        disabled={!where || (!!last && last !== "now" && !lastTime)}
+        onClick={() => {
+          onSubmit({ type: "health", where, symptoms: sym, temp: temp.trim() || undefined, ongoing: last === "now" || undefined, lastDaysAgo: last && last !== "now" ? Number(last) : undefined, lastTime: last && last !== "now" ? lastTime : undefined });
+        }}
+      >
         Send to {CENTER.director}
       </button>
     </div>

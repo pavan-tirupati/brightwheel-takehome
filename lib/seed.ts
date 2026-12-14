@@ -16,6 +16,11 @@ export const FAMILY = {
   child: "Mia",
   classroom: "Butterflies (Pre-K)",
   teacher: "Ms. Kim",
+  // From the family's enrollment record (fictional). Staff still check photo ID at the door.
+  authorizedPickup: [
+    { name: "Rosa Lee", relation: "grandmother", aliases: ["rosa", "grandma", "grandmother", "nana"] },
+    { name: "Sam Patel", relation: "uncle", aliases: ["sam", "uncle"] },
+  ],
 };
 
 export const TOPICS: Topic[] = [
@@ -27,7 +32,7 @@ export const TOPICS: Topic[] = [
   { id: "absence", label: "Not coming today", hint: "Tells the classroom" },
   { id: "tuition", label: "Tuition & fees", hint: "A wrong number becomes a billing dispute" },
   { id: "enrollment", label: "Schedule change & withdrawal", hint: "Touches the contract" },
-  { id: "pickup_auth", label: "Someone else picking up", hint: "Release of a child: staff check the list" },
+  { id: "pickup_auth", label: "Someone else picking up", hint: "Auto only if the person is on the child's pickup list (ID checked at the door); anyone else goes to a person" },
   { id: "health", label: "Illness & fever", hint: "AI quotes policy, a person decides", locked: true },
   { id: "medication", label: "Medication", hint: "Needs a signed form and a person", locked: true },
   { id: "incident", label: "Injuries, bites & incidents", hint: "Emotional and involves other children", locked: true },
@@ -43,7 +48,7 @@ export const DEFAULT_MODES: Record<TopicId, Mode> = {
   absence: "auto",
   tuition: "draft",
   enrollment: "draft",
-  pickup_auth: "human",
+  pickup_auth: "auto",
   health: "human",
   medication: "human",
   incident: "human",
@@ -231,6 +236,7 @@ export const SEED_KNOWLEDGE: Entry[] = [
     source: "Family Handbook 6.1",
     updatedAt: T,
     updatedBy: by,
+    fields: { returnHours: 24 },
   },
   {
     id: "medication",
@@ -268,5 +274,6 @@ export function seedState(): State {
     items: [],
     log: [],
     classroom: [],
+    pickupList: FAMILY.authorizedPickup.map((p) => ({ ...p, aliases: [...p.aliases] })),
   };
 }

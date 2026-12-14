@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ago, clock, shortDate, useFrontDesk } from "@/lib/client";
 import { CENTER, FAMILY, TOPICS } from "@/lib/seed";
-import type { Entry, InboxItem, Mode, Outcome, State, TopicId } from "@/lib/types";
+import type { Entry, InboxItem, PickupPerson, Mode, Outcome, State, TopicId } from "@/lib/types";
 
 type Tab = "inbox" | "dial" | "knowledge" | "activity";
 type Post = (u: string, b: unknown) => Promise<unknown>;
@@ -88,7 +88,7 @@ function Inbox({ state, post }: { state: State; post: Post }) {
   const now = useTick();
   const open = state.items.filter((i) => !i.resolvedAt);
   const urgent = open.filter((i) => i.kind === "urgent");
-  const drafts = open.filter((i) => i.kind === "draft");
+  const drafts = open.filter((i) => i.kind === "draft" || i.kind === "approval");
   const rest = open.filter((i) => i.kind === "gap" || i.kind === "handoff");
   const done = state.items.filter((i) => i.resolvedAt).slice(0, 6);
 
@@ -98,7 +98,7 @@ function Inbox({ state, post }: { state: State; post: Post }) {
         <Section title="Urgent: a person needs to respond" tone="rose" empty="Nothing urgent. Health, injury and safety questions land here with a timer." items={urgent}>
           {(i) => <ItemCard key={i.id} item={i} post={post} now={now} />}
         </Section>
-        <Section title="Drafts waiting for your approval" tone="amber" empty="No drafts. Topics set to 'Draft for my approval' queue here." items={drafts}>
+        <Section title="Waiting for your approval" tone="amber" empty="Nothing to approve. Drafts for 'Draft for my approval' topics and pickup-list requests queue here." items={drafts}>
           {(i) => <ItemCard key={i.id} item={i} post={post} now={now} />}
         </Section>
         <Section title="Gaps and handoffs: answer once, teach the front desk" tone="slate" empty="No gaps. Questions the center's info doesn't cover land here." items={rest}>
@@ -118,7 +118,9 @@ function Inbox({ state, post }: { state: State; post: Post }) {
           </div>
         )}
       </div>
-      <aside>
+      <aside className="space-y-5">
+        <PickupList state={state} />
+        <div>
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Sent to classrooms</h3>
         <div className="space-y-1.5">
           {state.classroom.length === 0 && <div className="text-xs text-slate-400">Late pickups and absences that parents report appear here and on the classroom tablet.</div>}
@@ -131,7 +133,26 @@ function Inbox({ state, post }: { state: State; post: Post }) {
             </div>
           ))}
         </div>
+        </div>
       </aside>
+    </div>
+  );
+}
+
+function PickupList({ state }: { state: State }) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: CENTER.timezone }).format(new Date());
+  const list: PickupPerson[] = (state.pickupList ?? FAMILY.authorizedPickup).filter((p: PickupPerson) => !p.onlyOn || p.onlyOn === today);
+  return (
+    <div>
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">{FAMILY.child}'s pickup list</h3>
+      <div className="space-y-1">
+        {list.map((p) => (
+          <div key={p.name} className="rounded-lg bg-white px-3 py-1.5 text-xs ring-1 ring-slate-100">
+            <span className="text-slate-800">{p.name}</span> <span className="text-slate-400">· {p.relation}</span>
+            {p.onlyOn && <span className="ml-1 rounded bg-amber-100 px-1 text-amber-800">today only</span>}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -152,12 +173,51 @@ function Section({ title, tone, empty, items, children }: { title: string; tone:
 
 function suggested(item: InboxItem): string {
   if (item.draft) return item.draft;
+  const ret = item.details?.match(/Earliest return under policy: (.*)$/)?.[1];
+  if (item.topic === "health" && ret)
+    return `Hi ${FAMILY.parent}, thanks for letting us know. Please keep ${FAMILY.child} home today. Per our policy, ${FAMILY.child} can come back ${ret}, as long as there's no fever or symptoms and no fever-reducing medicine before then. Feel better, ${FAMILY.child}!`;
   if (item.topic === "health")
     return `Hi ${FAMILY.parent}, thanks for letting us know. Please keep ${FAMILY.child} home today. Per our policy, ${FAMILY.child} can come back after 24 hours fever-free without fever-reducing medicine. Feel better, ${FAMILY.child}!`;
   return "";
 }
 
-function ItemCard({ item, post, now }: { item: InboxItem; post: Post; now: number }) {
+function ApprovalCard({ item, post, now }: { item: InboxItem; post: Post; now: number }) {
+  const [busy, setBusy] = useState(false);
+  const r = item.pickupRequest!;
+  const act = async (approve: boolean) => {
+    setBusy(true);
+    await post("/api/operator", { action: "resolve", itemId: item.id, reply: "", teach: false, approve });
+  };
+  return (
+    <div className="card border-amber-200 p-3">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="text-[11px] text-slate-400">Pickup list request · {FAMILY.parent} ({FAMILY.child}, {FAMILY.classroom})</div>
+          <div className="text-sm font-medium text-slate-800">
+            Add {r.name} ({r.relation}), {r.scope === "today" ? "today only" : "permanently"}
+          </div>
+          <div className="mt-1 text-xs text-slate-600">{item.details}</div>
+          <div className="mt-1 rounded bg-amber-50 px-2 py-1 text-xs text-amber-900">Before approving: check {FAMILY.child}'s file for custody notes. Staff check photo ID at the door either way.</div>
+        </div>
+        <div className="shrink-0 rounded-md bg-slate-100 px-2 py-1 font-mono text-xs text-slate-600">⏱ {ago(item.createdAt, now)}</div>
+      </div>
+      <div className="mt-2 flex justify-end gap-2">
+        <button className="btn-ghost" disabled={busy} onClick={() => act(false)}>
+          Decline
+        </button>
+        <button className="btn" disabled={busy} onClick={() => act(true)}>
+          Approve and tell the classroom
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ItemCard(props: { item: InboxItem; post: Post; now: number }) {
+  return props.item.kind === "approval" ? <ApprovalCard {...props} /> : <ReplyCard {...props} />;
+}
+
+function ReplyCard({ item, post, now }: { item: InboxItem; post: Post; now: number }) {
   const [reply, setReply] = useState(suggested(item));
   const [teach, setTeach] = useState(item.kind === "gap");
   const [topic, setTopic] = useState<TopicId>(item.topic === "other" ? "events" : item.topic);
@@ -350,6 +410,7 @@ const FIELD_LABELS: Record<string, [string, "time" | "money"]> = {
   perMinuteAfter: ["Per-minute fee starts at", "time"],
   perMinute: ["Per minute ($)", "money"],
   contactBy: ["Call emergency contacts at", "time"],
+  returnHours: ["Symptom-free hours before return", "money"],
 };
 const toHHMM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
@@ -370,7 +431,7 @@ function EntryEditor({ entry, onSave, onCancel, onDelete }: { entry: Entry; onSa
       <textarea className="w-full rounded border border-slate-200 p-2 text-sm" rows={6} value={e.body} onChange={(x) => setE({ ...e, body: x.target.value })} />
       {e.fields && (
         <div className="grid gap-2 rounded bg-slate-50 p-2 sm:grid-cols-3">
-          <div className="text-[11px] text-slate-500 sm:col-span-3">Numbers the fee calculator uses (keep them in line with the text above):</div>
+          <div className="text-[11px] text-slate-500 sm:col-span-3">Numbers the front desk calculates with (keep them in line with the text above):</div>
           {Object.entries(e.fields).map(([k, v]) => {
             const [label, kind] = FIELD_LABELS[k] ?? [k, "money"];
             return (

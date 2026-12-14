@@ -65,12 +65,12 @@ export interface Message {
   question?: string;
   logId?: string;
   /** A guided follow-up the parent can complete inline. */
-  flow?: "health" | "late" | "absence";
+  flow?: "health" | "late" | "absence" | "add_pickup";
   flowDone?: boolean;
   itemId?: string;
 }
 
-export type ItemKind = "urgent" | "draft" | "gap" | "handoff";
+export type ItemKind = "urgent" | "draft" | "gap" | "handoff" | "approval";
 
 export interface InboxItem {
   id: string;
@@ -84,6 +84,16 @@ export interface InboxItem {
   resolvedAt?: string;
   resolution?: string;
   taught?: boolean;
+  /** For approval items: the request to approve. */
+  pickupRequest?: { name: string; relation: string; scope: "today" | "permanent" };
+}
+
+export interface PickupPerson {
+  name: string;
+  relation: string;
+  aliases: string[];
+  /** YYYY-MM-DD center date for one-day additions. */
+  onlyOn?: string;
 }
 
 export type Outcome =
@@ -126,4 +136,5 @@ export interface State {
   items: InboxItem[];
   log: LogEntry[];
   classroom: ClassroomNote[];
+  pickupList?: PickupPerson[];
 }

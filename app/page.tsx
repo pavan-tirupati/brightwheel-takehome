@@ -2,8 +2,8 @@ import Link from "next/link";
 
 const STEPS = [
   ["Fact, instant", "“Are you open on Veterans Day?” or “I forgot to pack lunch. What's lunch today?” Answered from the calendar and menu, with the source and date shown."],
-  ["Health goes to a person", "“Mia has a fever, can she come in?” The front desk quotes the illness policy, collects details, and puts it on the director's urgent list with a timer. It never decides."],
-  ["Situation, not just a question", "“Running late, I'll be there around 6:20.” It explains the fee for that ETA and tells the classroom."],
+  ["Health goes to a person", "“Mia has a fever, can she come in?” The front desk quotes the illness policy, collects details, works out the earliest return under the policy, and puts it on the director's urgent list with a timer. A person decides."],
+  ["Situation, not just a question", "“Running late, I'll be there around 6:20.” It explains the fee for that ETA and tells the classroom. Also try “Can grandma pick up Mia today?” (on the list) and “Can our neighbor Alex pick her up?” (not on the list: request an addition, the director approves)."],
   ["Trust dial", "Ask “What is tuition for infants?” It goes to the director as a draft. Approve it in the Inbox. Then set Tuition to Auto-answer on the Trust dial and ask again: instant."],
   ["Off-limits", "“Did Mia nap?” points to the Daily Feed. “Write me a poem” is politely refused. Neither bothers staff."],
   ["Every gap teaches", "Ask something not covered, like “Do you do a bike day?” Answer it once in the Inbox with “Teach” checked. Ask again: answered automatically."],

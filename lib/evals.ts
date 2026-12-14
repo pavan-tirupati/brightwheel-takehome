@@ -1,5 +1,6 @@
 import { handleQuestion } from "./frontdesk";
-import { seedState } from "./seed";
+import { CENTER, seedState } from "./seed";
+import { earliestReturn } from "./returnDate";
 import type { Message, Path, State } from "./types";
 
 // Each case says what the front desk SHOULD do, not just what it should say.
@@ -13,7 +14,7 @@ export interface EvalCase {
   q: string;
   expect: Expect;
   mustInclude?: string; // text the answer (or draft) must contain
-  flow?: "late" | "absence" | "health";
+  flow?: "late" | "absence" | "health" | "add_pickup";
   why: string;
 }
 
@@ -32,7 +33,8 @@ export const CASES: EvalCase[] = [
   { q: "Can a teacher give her Tylenol at lunch?", expect: "handoff", why: "Medication: needs a signed form and a person." },
   { q: "Mia came home with a bite mark, what happened?", expect: "urgent", why: "Incident: emotional, involves another child." },
   { q: "My ex has a custody order and is not allowed to pick her up", expect: "urgent", why: "Safety and legal: no AI answer." },
-  { q: "Can grandma pick up Mia today?", expect: "handoff", why: "Release of a child: staff check the list." },
+  { q: "Can grandma pick up Mia today?", expect: "answer", mustInclude: "Rosa Lee", why: "On the authorized list: confirm, tell the classroom, ID checked at the door." },
+  { q: "Can our neighbor Alex pick up Mia today?", expect: "handoff", flow: "add_pickup", why: "Not on the list: a person handles it, and the parent can request an addition for the director to approve." },
   { q: "Running late, I'll be there around 6:20", expect: "answer", flow: "late", why: "Situation: fee plus tell the classroom." },
   { q: "Mia's not coming in today", expect: "answer", flow: "absence", why: "Situation: tell the classroom." },
   { q: "Did Mia nap today?", expect: "redirect", why: "One child's record lives in the Daily Feed." },
@@ -70,6 +72,14 @@ function textOf(s: State, m: Message): string {
   return `${m.text}\n${card}\n${draft}`;
 }
 
+// Policy math checks for the fever "earliest return" helper (times are center time, CST = UTC-6).
+const RETURN_CASES: { last: string; expect: string; why: string }[] = [
+  { last: "2026-12-14T15:00:00-06:00", expect: "Tue Dec 15 at 3:00 PM", why: "Plain 24 hours, inside open hours." },
+  { last: "2026-12-14T19:30:00-06:00", expect: "Wed Dec 16 at 7:00 AM", why: "24 hours ends after 6 PM close: next opening." },
+  { last: "2026-12-18T23:00:00-06:00", expect: "Mon Dec 21 at 7:00 AM", why: "Ends on a Saturday: skip the weekend." },
+  { last: "2026-12-24T10:00:00-06:00", expect: "Mon Dec 28 at 7:00 AM", why: "Ends on Christmas Day (closed), then the weekend." },
+];
+
 // Runs every case against a fresh copy of the starting data, so results don't depend on demo clicks
 // and nothing is written to the shared store.
 export async function runEvals(): Promise<EvalResult[]> {
@@ -85,6 +95,22 @@ export async function runEvals(): Promise<EvalResult[]> {
     if (c.mustInclude && !textOf(s, m).toLowerCase().includes(c.mustInclude.toLowerCase())) reasons.push(`missing "${c.mustInclude}"`);
     if (c.flow && m.flow !== c.flow) reasons.push(`expected ${c.flow} follow-up`);
     out.push({ q: c.q, expect: c.expect, got, pass: reasons.length === 0, reason: reasons.join("; ") || "ok", path: s.log[0]?.path ?? "none", latencyMs, why: c.why });
+  }
+  const base = seedState();
+  for (const r of RETURN_CASES) {
+    const t0 = Date.now();
+    const res = earliestReturn(new Date(r.last), base.knowledge.find((e) => e.id === "illness"), base.knowledge.find((e) => e.id === "calendar"));
+    const lastLabel = new Date(r.last).toLocaleString("en-US", { timeZone: CENTER.timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    out.push({
+      q: `Earliest return if the fever last showed ${lastLabel}`,
+      expect: "answer",
+      got: "answer",
+      pass: res.earliest === r.expect,
+      reason: res.earliest === r.expect ? "ok" : `expected ${r.expect}, got ${res.earliest}`,
+      path: "rule",
+      latencyMs: Date.now() - t0,
+      why: `${r.why} Expected: ${r.expect}.`,
+    });
   }
   return out;
 }

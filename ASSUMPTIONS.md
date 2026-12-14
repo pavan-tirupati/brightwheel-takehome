@@ -11,3 +11,5 @@ Made while building (flag in the write-up if used):
 6. The demo "today" is the real current date in Central time; the menu and events are for the week of Dec 14, 2026.
 7. Classroom notifications appear in the operator's "Sent to classrooms" panel; in a real build they would reach the teacher's app.
 8. No usage numbers in the prototype are projections. Activity counts are live counts of questions asked in the demo.
+9. The person chatting is a signed-in guardian on the child's account (a brightwheel parent login). The prototype has no login. Risks left: a shared or compromised phone, and a guardian without legal pickup rights; covered by director approval of every list change, a custody-notes check prompt, and photo ID at the door.
+10. The child's authorized pickup list (fictional: Rosa Lee, grandmother; Sam Patel, uncle) comes from the family's enrollment record.

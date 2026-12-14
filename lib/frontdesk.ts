@@ -1,8 +1,9 @@
 import { classify, cardFor } from "./llm";
+import { earliestReturnFromWall, fmtWall, wallFromParts } from "./returnDate";
 import { NOT_COMING, RUNNING_LATE, ruleCheck } from "./rules";
 import { CENTER, FAMILY } from "./seed";
 import { uid } from "./store";
-import type { Entry, InboxItem, Message, Outcome, Path, SourceRef, State, TopicId } from "./types";
+import type { Entry, InboxItem, PickupPerson, Message, Outcome, Path, SourceRef, State, TopicId } from "./types";
 
 // "The model decides what you're asking; the center's data decides what we say;
 //  the operator's trust dial decides whether it goes out on its own."
@@ -87,6 +88,11 @@ export async function handleQuestion(s: State, question: string): Promise<Messag
     return m;
   }
 
+  // Someone else picking up: a deterministic check against the child's authorized list.
+  const qLower = question.toLowerCase();
+  const namesOnList = activePickupList(s).some((p) => p.aliases.some((al) => new RegExp(`\\b${al}\\b`).test(qLower)) || qLower.includes(p.name.toLowerCase()));
+  if ((PICKUP_OTHER.test(question) || namesOnList) && /pick|get(ting)? (her|him|mia)|grab(bing)? (her|him|mia)|collect/i.test(question)) return pickupCheck(c);
+
   // 3. Understand the question: data fast path first, model only if needed.
   const r = await classify(question, s.knowledge);
   if (r.topic === "off_topic") {
@@ -144,6 +150,67 @@ export async function handleQuestion(s: State, question: string): Promise<Messag
   return m;
 }
 
+// ---------- Someone else picking up ----------
+
+export function centerDate(d = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: CENTER.timezone }).format(d); // YYYY-MM-DD
+}
+
+export function activePickupList(s: State): PickupPerson[] {
+  const list: PickupPerson[] = s.pickupList ?? FAMILY.authorizedPickup;
+  const today = centerDate();
+  return list.filter((p) => !p.onlyOn || p.onlyOn === today);
+}
+
+const PICKUP_OTHER = new RegExp(
+  `\\b(${FAMILY.authorizedPickup.flatMap((p) => p.aliases).join("|")}|grandpa|grandfather|nanny|babysitter|sitter|aunt|neighbou?r|friend|someone else|my (mom|dad|mother|father|sister|brother|husband|wife|partner))\\b`,
+  "i",
+);
+
+function pickupCheck(c: Ctx): Message {
+  const { s, question } = c;
+  const q = question.toLowerCase();
+  const p = policy(s, "pickup_auth");
+  const person = activePickupList(s).find((a) => a.aliases.some((al) => new RegExp(`\\b${al}\\b`).test(q)) || q.includes(a.name.toLowerCase()));
+  const mode = s.modes.pickup_auth;
+
+  if (person && mode === "auto") {
+    const first = person.name.split(" ")[0];
+    s.classroom.unshift({ id: uid("c"), at: now(), classroom: FAMILY.classroom, text: `${person.name} (${person.relation}, on the authorized list) is picking up ${FAMILY.child} today. Check photo ID.` });
+    const m = ai(s, {
+      text: `Yes. ${person.name} is on ${FAMILY.child}'s authorized pickup list, and I've told ${FAMILY.teacher} that ${first} is picking up today.`,
+      card: {
+        title: "Pickup today",
+        rows: [
+          ["Picking up", `${person.name} (${person.relation})`],
+          ["On the list", "Yes, from your enrollment record"],
+          ["Classroom told", `${FAMILY.teacher}, ${FAMILY.classroom}`],
+          ["At the door", `${first} shows photo ID; staff check it before release`],
+        ],
+      },
+      sources: p ? [ref(p)] : [],
+      status: "notified",
+      question,
+    });
+    m.logId = log(c, "pickup_auth", "classroom_notified", "rule", p ? [p.id] : []);
+    return m;
+  }
+
+  const item = addItem(s, { kind: "handoff", topic: "pickup_auth", question, details: person ? `${person.name} is on the list, but this topic is set to a person.` : "Not on the authorized pickup list, or no name given." });
+  const m = ai(s, {
+    text: person
+      ? `I've passed this to ${CENTER.director} to confirm. You'll get a reply right here.`
+      : `I don't see that person on ${FAMILY.child}'s authorized pickup list, so a staff member needs to handle it. I've let ${CENTER.director} know. If you want to add them, send the details below and ${CENTER.director} will approve it here.`,
+    sources: p ? [ref(p)] : [],
+    status: "escalated",
+    itemId: item.id,
+    flow: person ? undefined : "add_pickup",
+    question,
+  });
+  log(c, "pickup_auth", "handed_off", "rule", p ? [p.id] : []);
+  return m;
+}
+
 function gap(c: Ctx, path: Path, topic: TopicId = "other"): Message {
   const item = addItem(c.s, { kind: "gap", topic, question: c.question });
   const m = ai(c.s, {
@@ -176,7 +243,8 @@ export function lateFee(e: Entry | undefined, eta: number): { fee: number; why: 
 type FlowInput =
   | { type: "late"; eta: number }
   | { type: "absence"; reason: "out" | "sick" | "late_arrival" }
-  | { type: "health"; where: "home" | "center"; symptoms: string[]; temp?: string; since?: string };
+  | { type: "add_pickup"; name: string; relation: string; scope: "today" | "permanent" }
+  | { type: "health"; where: "home" | "center"; symptoms: string[]; temp?: string; since?: string; lastDaysAgo?: number; lastTime?: string; ongoing?: boolean };
 
 export function handleFlow(s: State, messageId: string, input: FlowInput): void {
   const msg = s.messages.find((m) => m.id === messageId);
@@ -197,6 +265,36 @@ export function handleFlow(s: State, messageId: string, input: FlowInput): void 
       status: "notified",
     });
     log(c(`Running late, ETA ${fmtTime(input.eta)}`), "late_pickup", "classroom_notified", "rule", p ? [p.id] : []);
+    return;
+  }
+
+  if (input.type === "add_pickup") {
+    const name = String(input.name || "").trim().slice(0, 60);
+    const relation = String(input.relation || "").trim().slice(0, 40) || "family friend";
+    const scope = input.scope === "permanent" ? "permanent" : "today";
+    if (!name) {
+      msg.flowDone = false;
+      return;
+    }
+    // The handoff for the original question becomes this approval request.
+    const old = s.items.find((i) => i.id === msg.itemId);
+    if (old && !old.resolvedAt) {
+      old.resolvedAt = now();
+      old.resolution = "Parent asked to add a person (see approval).";
+    }
+    parent(`Please add ${name} (${relation}) ${scope === "today" ? "for today only" : "to the permanent list"}.`);
+    addItem(s, {
+      kind: "approval",
+      topic: "pickup_auth",
+      question: `Add ${name} (${relation}) to ${FAMILY.child}'s pickup list, ${scope === "today" ? "today only" : "permanently"}`,
+      details: `Requested by ${FAMILY.parent}, signed-in guardian on ${FAMILY.child}'s account.`,
+      pickupRequest: { name, relation, scope },
+    });
+    ai(s, {
+      text: `Sent to ${CENTER.director} to approve. Adding someone to a pickup list is always checked by a person. You'll see the answer right here, and ${name} will need photo ID at the door.`,
+      status: "pending_review",
+    });
+    log(c(`Add ${name} to pickup list`), "pickup_auth", "drafted", "rule");
     return;
   }
 
@@ -225,20 +323,39 @@ export function handleFlow(s: State, messageId: string, input: FlowInput): void 
   }
 
   const item = s.items.find((i) => i.id === msg.itemId);
+  const illness = policy(s, "health");
+  const lastWall = input.lastTime && /^\d{1,2}:\d{2}$/.test(input.lastTime) ? wallFromParts(Math.max(0, Math.min(7, Number(input.lastDaysAgo) || 0)), input.lastTime) : null;
+  const calc = lastWall ? earliestReturnFromWall(lastWall, illness, s.knowledge.find((e) => e.id === "calendar")) : null;
   const parts = [
     input.where === "home" ? `${FAMILY.child} is at home` : `${FAMILY.child} is at the center`,
     input.symptoms.length ? `symptoms: ${input.symptoms.join(", ")}` : "",
     input.temp ? `temperature ${input.temp} F` : "",
-    input.since ? `started ${input.since}` : "",
+    input.ongoing ? "symptoms still showing" : "",
+    lastWall ? `last symptom ${fmtWall(lastWall)}` : "",
   ].filter(Boolean);
   const details = parts.join("; ");
-  if (item) item.details = details;
+  if (item) item.details = details + (calc ? `. Earliest return under policy: ${calc.earliest}` : "");
   if (input.where === "home") s.classroom.unshift({ id: uid("c"), at: now(), classroom: FAMILY.classroom, text: `${FAMILY.child} is home sick today.` });
   parent(details.charAt(0).toUpperCase() + details.slice(1) + ".");
   const t = parseFloat(input.temp || "");
-  const ref100 = !isNaN(t) ? `\n\nFor reference, the policy line for fever is 100.4 F, and you noted ${t} F.` : "";
+  const ref100 = !isNaN(t) ? `For reference, the policy line for fever is 100.4 F, and you noted ${t} F.` : "";
+  const hours = illness?.fields?.returnHours ?? 24;
   ai(s, {
-    text: `Thank you. ${CENTER.director} has these details on the urgent list${input.where === "home" ? ` and ${FAMILY.teacher} knows ${FAMILY.child} is home today` : ""}. They'll confirm next steps with you here.${ref100}\n\nIf you're worried about ${FAMILY.child}'s health, please call your pediatrician. In an emergency, call 911.`,
+    text: `Thank you. ${CENTER.director} has these details on the urgent list${input.where === "home" ? ` and ${FAMILY.teacher} knows ${FAMILY.child} is home today` : ""}. They'll confirm next steps with you here.${ref100 ? `\n\n${ref100}` : ""}${
+      input.ongoing ? `\n\nThe ${hours}-hour clock starts once the fever or symptoms stop without fever-reducing medicine. Ask me again when they do and I'll work out the earliest return.` : ""
+    }\n\nIf you're worried about ${FAMILY.child}'s health, please call your pediatrician. In an emergency, call 911.`,
+    card: calc
+      ? {
+          title: "Earliest return under the illness policy",
+          rows: [
+            ["Earliest return", calc.earliest],
+            ["If", `no fever or symptoms and no fever-reducing medicine before then`],
+            ["How", calc.note],
+            ["Confirmed by", `${CENTER.director} (a person decides)`],
+          ],
+        }
+      : undefined,
+    sources: illness ? [ref(illness)] : [],
     status: "urgent",
   });
 }
@@ -264,9 +381,27 @@ export function giveFeedback(s: State, messageId: string, value: "up" | "down"):
 
 // ---------- Operator actions ----------
 
-export function resolveItem(s: State, itemId: string, reply: string, teach: boolean, teachTopic?: TopicId): void {
+export function resolveItem(s: State, itemId: string, reply: string, teach: boolean, teachTopic?: TopicId, approve?: boolean): void {
   const item = s.items.find((i) => i.id === itemId);
   if (!item || item.resolvedAt) return;
+  if (item.kind === "approval" && item.pickupRequest) {
+    const r = item.pickupRequest;
+    item.resolvedAt = now();
+    item.resolution = approve ? "Approved" : reply || "Declined";
+    if (approve) {
+      s.pickupList = [...(s.pickupList ?? FAMILY.authorizedPickup), { name: r.name, relation: r.relation, aliases: [r.name.split(" ")[0].toLowerCase()], onlyOn: r.scope === "today" ? centerDate() : undefined }];
+      s.classroom.unshift({ id: uid("c"), at: now(), classroom: FAMILY.classroom, text: `${r.name} (${r.relation}) approved to pick up ${FAMILY.child}${r.scope === "today" ? " today" : ""}. Check photo ID.` });
+    }
+    s.messages.push({
+      id: uid("m"),
+      role: "staff",
+      at: now(),
+      text: approve
+        ? `Approved. ${r.name} can pick up ${FAMILY.child}${r.scope === "today" ? " today" : " from now on"}. ${FAMILY.teacher} knows, and ${r.name.split(" ")[0]} will need photo ID at the door.${reply ? `\n\n${reply}` : ""}`
+        : reply || `I'm not able to approve that request. Please give me a call at ${CENTER.phone}.`,
+    });
+    return;
+  }
   item.resolvedAt = now();
   item.resolution = reply;
   const sources = item.kind === "draft" ? item.sources : undefined;

@@ -10,7 +10,7 @@ type Body =
   | { action: "setMode"; topic: TopicId; mode: Mode }
   | { action: "saveEntry"; entry: Entry }
   | { action: "deleteEntry"; id: string }
-  | { action: "resolve"; itemId: string; reply: string; teach: boolean; topic?: TopicId }
+  | { action: "resolve"; itemId: string; reply: string; teach: boolean; topic?: TopicId; approve?: boolean }
   | { action: "reset" };
 
 export async function POST(req: Request) {
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
         s.knowledge = s.knowledge.filter((k) => k.id !== body.id);
         return;
       case "resolve":
-        resolveItem(s, body.itemId, body.reply.slice(0, 2000), body.teach, body.topic);
+        resolveItem(s, body.itemId, (body.reply || "").slice(0, 2000), body.teach, body.topic, body.approve);
         return;
     }
   });
