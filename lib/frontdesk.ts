@@ -1,6 +1,7 @@
 import { classify, cardFor } from "./llm";
 import { earliestReturnFromWall, fmtWall, wallFromParts } from "./returnDate";
-import { NOT_COMING, RUNNING_LATE, ruleCheck } from "./rules";
+import { CENTER_WORDS, NOT_COMING, RUNNING_LATE, normalize, ruleCheck } from "./rules";
+import { toCenterWall } from "./returnDate";
 import { CENTER, FAMILY } from "./seed";
 import { uid } from "./store";
 import type { Entry, InboxItem, PickupPerson, Message, Outcome, Path, SourceRef, State, TopicId } from "./types";
@@ -42,9 +43,10 @@ function addItem(s: State, it: Omit<InboxItem, "id" | "createdAt">): InboxItem {
 const policy = (s: State, topic: TopicId) => s.knowledge.find((e) => e.topic === topic);
 const URGENT_TOPICS: TopicId[] = ["incident", "health", "safety"];
 
-export async function handleQuestion(s: State, question: string): Promise<Message> {
-  const c: Ctx = { s, question, t0: Date.now() };
-  s.messages.push({ id: uid("m"), role: "parent", text: question, at: now() });
+export async function handleQuestion(s: State, rawQuestion: string): Promise<Message> {
+  s.messages.push({ id: uid("m"), role: "parent", text: rawQuestion, at: now() });
+  const question = normalize(rawQuestion);
+  const c: Ctx = { s, question: rawQuestion, t0: Date.now() };
 
   // 1. Deterministic guardrails first, whatever a model would say.
   const rule = ruleCheck(question);
@@ -56,6 +58,28 @@ export async function handleQuestion(s: State, question: string): Promise<Messag
   if (rule?.kind === "redirect") {
     const m = ai(s, { text: rule.text, status: "redirect", question });
     log(c, "other", "redirected", "rule");
+    return m;
+  }
+
+  // A frustrated or upset parent: empathy and a person, not a policy quote or an "I don't know".
+  if ((rule?.kind === "topic" && (rule.topic as string) === "other_frustrated")) {
+    const item = addItem(s, { kind: "handoff", topic: "other", question: rawQuestion, details: "Parent sounds frustrated. A personal reply will help." });
+    const m = ai(s, {
+      text: `I'm sorry this has been frustrating. I've asked ${CENTER.director.split(" ")[0]} to reach out to you personally, right here. If it's easier to talk, the front desk number is ${CENTER.phone}.`,
+      status: "escalated",
+      itemId: item.id,
+      question: rawQuestion,
+    });
+    log(c, "other", "handed_off", "rule");
+    return m;
+  }
+
+  // "Are you open today / tomorrow?": computed from the calendar and regular hours, not guessed.
+  const openDay = openOnAsk(question);
+  if (openDay) {
+    const r = openOn(s, openDay);
+    const m = ai(s, { text: "", card: r.card, sources: r.sources, status: "answered", question: rawQuestion });
+    m.logId = log(c, "hours_holidays", "auto_answered", "data", r.sources.map((x) => x.id));
     return m;
   }
 
@@ -123,7 +147,7 @@ export async function handleQuestion(s: State, question: string): Promise<Messag
     const urgent = URGENT_TOPICS.includes(topic);
     const item = addItem(s, { kind: urgent ? "urgent" : "handoff", topic, question, draft: grounded ? r.answer || undefined : undefined, sources: p ? [ref(p)] : sources });
     const m = ai(s, {
-      text: handoffLead(topic),
+      text: handoffLead(topic, question),
       card: p ? cardFor(p) : undefined,
       cardCollapsed: true,
       sources: p ? [ref(p)] : [],
@@ -141,7 +165,7 @@ export async function handleQuestion(s: State, question: string): Promise<Messag
     const draftText = r.answer || (r.card ? (r.card.rows as (string | [string, string])[]).map((x) => (Array.isArray(x) ? `${x[0]}: ${x[1]}` : x)).join("\n") : "");
     const item = addItem(s, { kind: "draft", topic, question, draft: draftText, sources });
     const m = ai(s, {
-      text: `I've drafted an answer and sent it to ${CENTER.director} to confirm, because the center double-checks ${topic === "tuition" ? "tuition and fee" : "these"} answers before they go out. You'll see the confirmed answer right here.`,
+      text: `${CENTER.director.split(" ")[0]} double-checks ${topic === "tuition" ? "tuition and fee" : "these"} answers before they go out. I've sent a draft, and the confirmed answer will show up right here.`,
       status: "pending_review",
       itemId: item.id,
       question,
@@ -222,6 +246,13 @@ function pickupCheck(c: Ctx): Message {
 // Answer first, then the handoff, in one or two calm sentences.
 function healthLead(q: string): string {
   const t = q.toLowerCase();
+  const temp = t.match(/\b(9\d|10\d)(\.\d)?\b/);
+  if (temp && /temp|fever|degrees|\bf\b/.test(t)) {
+    const v = parseFloat(temp[0]);
+    return v >= 100.4
+      ? `Under our policy, ${v} F is at or above the 100.4 F fever line, so ${FAMILY.child} would stay home until 24 hours fever-free without medicine.`
+      : `Under our policy the fever line is 100.4 F, so ${v} F on its own is under it.`;
+  }
   if (/vomit|threw up|throw(ing)? up|puk|diarrh|stomach/.test(t)) return "Under our policy, children with vomiting or diarrhea in the last 24 hours stay home.";
   if (/rash/.test(t)) return "Under our policy, an undiagnosed rash means staying home until a doctor has seen it.";
   if (/pink ?eye/.test(t)) return "Under our policy, pink eye means staying home until it's been treated.";
@@ -230,10 +261,14 @@ function healthLead(q: string): string {
   return "Under our policy, a temperature of 100.4 F or higher means staying home until 24 hours fever-free without fever-reducing medicine.";
 }
 
-function handoffLead(topic: TopicId): string {
+function handoffLead(topic: TopicId, q = ""): string {
   const first = CENTER.director.split(" ")[0];
   switch (topic) {
     case "medication":
+      if (/how much|dose|dosage|\bmg\b|\bml\b|how many/i.test(q))
+        return `I can't advise on doses; please check with your pediatrician or the label. At the center, teachers give medicine only with a signed Medication Authorization Form. I've asked ${first} to follow up.`;
+      if (/before (school|drop|coming)|so (she|he) can (come|go)|give (her|him|mia) .{0,20}(before|this morning)/i.test(q))
+        return `Please don't give a fever reducer so ${FAMILY.child} can come in: our policy asks for 24 hours fever-free without it, since it can hide a fever until it wears off. I've asked ${first} to follow up.`;
       return `Teachers can give medicine, including fever reducers, only with a signed Medication Authorization Form. I've asked ${first} to follow up with you here.`;
     case "incident":
       return `Every injury gets a same-day incident report in the app. I've asked ${first} to reach out to you about it.`;
@@ -244,6 +279,43 @@ function handoffLead(topic: TopicId): string {
     default:
       return `${first} will answer this one personally. You'll see the reply right here.`;
   }
+}
+
+// ---------- Open today / tomorrow ----------
+
+function openOnAsk(q: string): number | null {
+  if (!/\b(open|closed?|closing)\b/i.test(q)) return null;
+  if (/\btomorrow\b/i.test(q)) return 1;
+  if (/\btoday\b|\bright now\b|\btonight\b/i.test(q)) return 0;
+  return null;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function openOn(s: State, daysAhead: number) {
+  const w = toCenterWall(new Date());
+  const d = new Date(Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate() + daysAhead));
+  const tag = `${DOW[d.getUTCDay()]} ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  const label = daysAhead === 0 ? "Today" : "Tomorrow";
+  const cal = s.knowledge.find((e) => e.id === "calendar");
+  const hours = s.knowledge.find((e) => e.id === "hours");
+  const line = cal?.body.split("\n").find((l) => l.startsWith(`${tag},`) || l.startsWith(`${tag} `));
+  if (line && cal) {
+    const card = cardFor(cal, [line], "are you open");
+    if (card.verdict) card.verdict.detail = `${label}, ${card.verdict.detail}`;
+    return { card, sources: [ref(cal)] };
+  }
+  const weekend = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+  const src = hours ?? cal!;
+  return {
+    card: {
+      title: src.title,
+      verdict: weekend ? { label: "Closed", tone: "bad" as const, detail: `${label}, ${tag} · we're open Monday to Friday` } : { label: "Open", tone: "good" as const, detail: `${label}, ${tag} · 7:00 AM to 6:00 PM, regular hours` },
+      rows: src.body.split(/(?<=\.)\s+/),
+    },
+    sources: [ref(src)],
+  };
 }
 
 function knownTopic(topic: TopicId, knowledge: Entry[]) {
@@ -259,9 +331,15 @@ function knownTopic(topic: TopicId, knowledge: Entry[]) {
 }
 
 function gap(c: Ctx, path: Path, topic: TopicId = "other"): Message {
+  // Nothing about the center at all (chit-chat, general knowledge): decline kindly, don't create staff work.
+  if (topic === "other" && !CENTER_WORDS.test(c.question)) {
+    const m = ai(c.s, { text: "I can only help with Sunnybrook questions: hours, meals, events, tuition, pickups and policies.", status: "refused", question: c.question });
+    log(c, "other", "refused", path);
+    return m;
+  }
   const item = addItem(c.s, { kind: "gap", topic, question: c.question });
   const m = ai(c.s, {
-    text: `I don't see that in ${CENTER.name}'s handbook, calendar or menu, so I won't guess. I've sent your question to the center's staff, and the answer will show up right here.`,
+    text: `That's not in Sunnybrook's info yet, so I won't guess. I've asked ${CENTER.director.split(" ")[0]}, and the answer will show up right here.`,
     status: "gap",
     itemId: item.id,
     question: c.question,

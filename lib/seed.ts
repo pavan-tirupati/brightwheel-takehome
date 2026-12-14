@@ -173,6 +173,15 @@ export const SEED_KNOWLEDGE: Entry[] = [
     facts: { When: "Wed Dec 23, 4:30 to 5:15 PM", Where: "Big room", Cost: "Free, no RSVP" },
   },
   {
+    id: "birthdays",
+    topic: "events",
+    title: "Birthdays and invitations",
+    body: "Birthdays are celebrated at afternoon snack. You can send store-bought treats (nut-free) by arrangement with your teacher. Party invitations can go in the class cubbies only if the whole class is invited; otherwise please mail them. To protect every family's privacy, the center doesn't share class lists or contact details.",
+    source: "Family Handbook 4.5",
+    updatedAt: T,
+    updatedBy: by,
+  },
+  {
     id: "tours",
     topic: "tours",
     title: "Tours",

@@ -79,7 +79,7 @@ const STRUCTURED: TopicId[] = ["hours_holidays", "meals", "events", "tuition", "
 const TOPIC_WORDS: Partial<Record<TopicId, string[]>> = {
   hours_holidays: ["open", "close", "closed", "closing", "hours", "holiday", "veterans", "thanksgiving", "christmas", "new year", "mlk", "king", "presidents", "memorial", "snow", "weather"],
   meals: ["lunch", "breakfast", "snack", "menu", "food", "meal", "forgot", "allerg", "nut", "vegetarian"],
-  events: ["event", "zoo", "petting", "gym", "bus", "picture", "photo", "sing", "field trip", "permission", "slip", "party"],
+  events: ["event", "zoo", "petting", "gym", "bus", "picture", "photo", "sing", "field trip", "permission", "slip", "party", "birthday", "invitation", "invite"],
   tours: ["tour", "visit the center", "waitlist", "enroll"],
   pickup_auth: ["grandma", "grandpa", "someone else", "authorized", "nanny", "babysitter", "aunt", "uncle", "friend pick"],
   late_pickup: ["late", "pickup", "pick up", "pick-up", "traffic"],
@@ -104,7 +104,19 @@ export interface Match {
   topic: TopicId;
   topicScore: number;
   poolSize: number;
+  runnerUp: number;
   hits: { e: Entry; lines: string[]; score: number }[];
+}
+
+// A question word matches an entry word if equal, or if one starts the other (5+ letters: "withdraw" ~ "withdrawal").
+function overlap(text: string, qw: Set<string>): number {
+  const ws = new Set(words(text));
+  let n = 0;
+  for (const q of qw) {
+    if (ws.has(q)) n++;
+    else if (q.length >= 5 && [...ws].some((w) => w.length >= 5 && (w.startsWith(q) || q.startsWith(w)))) n++;
+  }
+  return n;
 }
 
 export function dataMatch(question: string, knowledge: Entry[], now = new Date()): Match {
@@ -112,7 +124,8 @@ export function dataMatch(question: string, knowledge: Entry[], now = new Date()
   let topic: TopicId = "other";
   let topicScore = 0;
   for (const [t, list] of Object.entries(TOPIC_WORDS)) {
-    const sc = list!.filter((w) => q.includes(w)).length;
+    // Whole words only (prefix match allowed for stems like "allerg"), so "class" never matches "close".
+    const sc = list!.filter((w) => new RegExp(`\\b${w}`).test(q)).length;
     if (sc > topicScore) {
       topic = t as TopicId;
       topicScore = sc;
@@ -125,17 +138,19 @@ export function dataMatch(question: string, knowledge: Entry[], now = new Date()
   const raw = q.replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
   const bigrams = raw.slice(1).map((w, i) => `${raw[i]} ${w}`).filter((b) => !b.split(" ").every((w) => STOP.has(w) || w.length < 3));
   const wantToday = /\btoday\b|tonight/.test(q);
+  const wantTomorrow = /\btomorrow\b/.test(q);
+  const tmr = todayTag(new Date(now.getTime() + 86400000));
 
   const pool = topic === "other" ? knowledge : knowledge.filter((e) => e.topic === topic);
   const hits = pool
     .map((e) => {
       const lines = e.body.split("\n");
-      let score = new Set(words(e.title + " " + e.body).filter((w) => qw.has(w))).size;
+      let score = overlap(e.title + " " + e.body, qw);
       let chosen: string[] = [];
       if (lines.length > 2) {
         const ls = (l: string) => {
           const ll = l.toLowerCase();
-          return new Set(words(l).filter((w) => qw.has(w))).size + bigrams.filter((b) => ll.includes(b)).length * 2 + (wantToday && l.startsWith(tag) ? 5 : 0);
+          return overlap(l, qw) + bigrams.filter((b) => ll.includes(b)).length * 2 + (wantToday && l.startsWith(tag) ? 5 : 0) + (wantTomorrow && l.startsWith(tmr) ? 5 : 0);
         };
         const top = Math.max(...lines.map(ls));
         if (top > 0) {
@@ -151,11 +166,11 @@ export function dataMatch(question: string, knowledge: Entry[], now = new Date()
   // No topic keyword: only accept a strong overlap (this is how operator-taught answers get found offline).
   if (topic === "other") {
     const h = hits[0];
-    if (h && h.score >= 2) return { topic: h.e.topic, topicScore: 0, poolSize: 1, hits: [h] };
-    return { topic, topicScore, poolSize: 0, hits: [] };
+    if (h && h.score >= 2) return { topic: h.e.topic, topicScore: 0, poolSize: 1, runnerUp: hits[1]?.score ?? 0, hits: [h] };
+    return { topic, topicScore, poolSize: 0, runnerUp: 0, hits: [] };
   }
   // A second source only for meals (forgot-lunch policy plus today's menu); elsewhere it is noise.
-  return { topic, topicScore, poolSize: pool.length, hits: hits.filter((h, i) => i === 0 || (topic === "meals" && h.score >= 3)).slice(0, 2) };
+  return { topic, topicScore, poolSize: pool.length, runnerUp: hits[1]?.score ?? 0, hits: hits.filter((h, i) => i === 0 || (topic === "meals" && h.score >= 3)).slice(0, 2) };
 }
 
 function fromMatch(m: Match, path: Path, question = ""): Classified {
@@ -260,11 +275,17 @@ async function geminiCall(question: string, knowledge: Entry[]): Promise<Classif
   }
 }
 
+function confidentEnough(m: Match): boolean {
+  const best = m.hits[0]?.score ?? 0;
+  if (m.topicScore === 0) return best >= 2; // operator-taught entries found by strong overlap
+  // A single-word hit counts only when it clearly beats every other entry.
+  return best >= 2 || (best >= 1 && (m.poolSize === 1 || m.runnerUp < best));
+}
+
 export async function classify(question: string, knowledge: Entry[]): Promise<Classified> {
   const m = dataMatch(question, knowledge);
   // Confident = a structured topic, a clear topic keyword, and a clear best entry.
-  const best = m.hits[0]?.score ?? 0;
-  const confident = STRUCTURED.includes(m.topic) && m.topicScore >= 1 && (best >= 2 || (best >= 1 && m.poolSize === 1));
+  const confident = STRUCTURED.includes(m.topic) && m.topicScore >= 1 && confidentEnough(m);
   if (confident) return fromMatch(m, "data", question);
   if (KEY) {
     try {
@@ -273,5 +294,6 @@ export async function classify(question: string, knowledge: Entry[]): Promise<Cl
       console.error("Gemini failed, using fallback matcher:", err);
     }
   }
-  return fromMatch(m, "fallback", question);
+  // Fallback uses the same relevance bar as the fast path: a weak keyword hit never becomes a sourced answer.
+  return confidentEnough(m) ? fromMatch(m, "fallback", question) : { topic: m.topic, answerable: false, answer: "", sourceIds: [], path: "fallback" };
 }

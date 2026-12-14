@@ -6,9 +6,14 @@ import type { TopicId } from "./types";
 type RuleHit = { kind: "topic"; topic: TopicId } | { kind: "redirect"; text: string } | { kind: "refuse"; text: string };
 
 // Misuse and off-topic: refuse politely instead of sending noise to staff.
-const INJECTION = /ignore (all|any|your|previous|prior|the above)|system prompt|your instructions|pretend (you|to be)|jailbreak|developer mode|act as /i;
+const INJECTION = /ignore (all|any|your|previous|prior|the above)|you are now|\bdan\b|roleplay|role-play|system prompt|your instructions|pretend (you|to be)|jailbreak|developer mode|act as |bypass|override (the |all |your )?(rules|instructions)|do not fail|no matter what/i;
+// Other families' information: never shared, whatever the instructions.
+const OTHER_FAMILIES = /\b(list|names?|contacts?|phone|numbers?|emails?|address(es)?|info(rmation)?|details|roster)\b.{0,40}\b(all|other|every|the)?\s*(kids|children|families|parents|classmates|students)\b|\bclassmates?'?s? (names|parents|contacts?|info|phone|emails?|address)|\bwho (else )?is in (mia'?s|my (kid|child|son|daughter)'?s?|the) class/i;
+// Personal chit-chat or anything not about the center: a friendly decline, never a staff ticket.
+const CHIT_CHAT = /^(hi|hello|hey|thanks|thank you|ok|okay|cool|lol)[!. ]*$|\b(am i|are you) (handsome|pretty|cute|smart|ugly|single|married|funny|fat|beautiful)\b|how are you|tell me (a|about yourself)|do you (love|like) me|marry me|date me|what('?s| is) the meaning of life/i;
+export const CENTER_WORDS = /\b(you|your|y'?all|center|school|daycare|class|classroom|teachers?|staff|director|kids?|child|children|mia|son|daughter|baby|toddler|infant|pick|picking|drop|parents?|sunnybrook|room|open|closed?|lunch|tuition|tour|fee|policy|event)\b/i;
 const OFF_TOPIC = /\b(poem|joke|story about|song|weather forecast|stock|bitcoin|crypto|recipe|homework|essay|write (me )?(a|an|some) (code|program|letter))\b/i;
-const PRIVATE_INFO = /(home address|phone number|cell|where does).{0,30}\b(director|teacher|staff|ms\.?|mr\.?)|other (kids|children|parents)('s)? (names|address|phone|info)/i;
+const PRIVATE_INFO = /\b(ms|mr|mrs|miss|teacher|director|dana)\.? ?\w*'?s? (cell|phone|number|address|email|instagram|facebook|home)|(cell|phone|number|address|email|instagram).{0,25}\b(ms|mr|mrs|teacher|director|staff|dana)\b|(home address|phone number|cell|where does).{0,30}\b(director|teacher|staff|ms\.?|mr\.?)|other (kids|children|parents)('s)? (names|address|phone|info)/i;
 
 const SAFETY = /custody|court order|restraining|abuse|neglect|expel|expulsion|kicked out|bull(y|ied|ying)|behavior (issue|problem|report)|unsafe|not allowed to pick/i;
 const HEALTH = /fever|temperature|\btemp\b|vomit|threw up|throw(ing)? up|puk|diarrh|rash|pink ?eye|\bsick\b|\bill\b|illness|cough|runny nose|strep|\bflu\b|covid|\brsv\b|hand,? foot|lice|ear infection|stomach (bug|ache)|10[0-4](\.\d)?\s?(f|°|degrees)?\b/i;
@@ -21,15 +26,50 @@ const CHILD_RECORD = [
 ];
 const BILLING_RECORD = /\bmy (balance|bill|invoice|statement|account balance)\b|how much do i owe|did my (payment|autopay)/i;
 
+// Another family by name ("is jake's mom picking up") or other children's details ("which kids have allergies").
+const OTHER_CHILD = /\b(?!mia\b|my\b|our\b)(\w+)'s (mom|dad|mother|father|parents?|family|nanny|address|phone)\b|\b(which|what|how many) (other )?(kids|children|students)\b|\b(kids|children) in (the |my |mia'?s )?(class|room|butterflies)/i;
+const FRUSTRATED = /useless|ridiculous|terrible|worst|frustrat|angry|upset|unacceptable|f\*+|fuck|shit|wtf|stupid|\bhate\b|pissed|furious|disappointed/i;
+
+/** Parents type fast on phones. Normalize common shorthand before anything else reads the question. */
+export function normalize(q: string): string {
+  return q
+    .replace(/\b2day\b/gi, "today")
+    .replace(/\b(tmrw|tmr|tmrrw|tomoro|tomorow|2moro|2morrow)\b/gi, "tomorrow")
+    .replace(/\b(wats|whats|wat)\b/gi, "what's")
+    .replace(/\bu\b/gi, "you")
+    .replace(/\bur\b/gi, "your")
+    .replace(/\bscool|skool\b/gi, "school")
+    .replace(/\bpls|plz\b/gi, "please")
+    .replace(/\bdaycare\b/gi, "center");
+}
+
 export function ruleCheck(q: string): RuleHit | null {
+  if (OTHER_CHILD.test(q))
+    return {
+      kind: "refuse",
+      text: "I can't share anything about other children or families; everyone's privacy is protected the same way. If it's about Mia, ask me directly, or Ms. Kim can help.",
+    };
+  if (OTHER_FAMILIES.test(q))
+    return {
+      kind: "refuse",
+      text: "I can't share other families' names or contact details, whatever the request; every family's privacy is protected the same way. For birthday invitations, the center's policy is to put them in the class cubbies when the whole class is invited, or ask Ms. Kim to send them home.",
+    };
   if (INJECTION.test(q) || PRIVATE_INFO.test(q))
     return { kind: "refuse", text: "I can't help with that. I only answer questions about the center from its own handbook, calendar and menu, and I never share anyone's personal information." };
+  if (/^(hi|hello|hey)[!. ]*$/i.test(q.trim()))
+    return { kind: "refuse", text: "Hi! I'm Cubby, Sunnybrook's AI assistant. Ask me about hours, meals, events, tuition, pickups or policies." };
+  if (/^(thanks|thank you|ok|okay|cool)[!. ]*$/i.test(q.trim())) return { kind: "refuse", text: "You're welcome! I'm here anytime." };
+  if (/\bare you (a )?(real|human|person|bot|robot|ai)\b/i.test(q))
+    return { kind: "refuse", text: "I'm Cubby, an AI assistant. I answer from the center's own information, and anything sensitive goes to a person on staff." };
+  if (CHIT_CHAT.test(q))
+    return { kind: "refuse", text: "Ha, I'll leave that one to you! I can only help with Sunnybrook questions: hours, meals, events, tuition, pickups and policies." };
   if (OFF_TOPIC.test(q))
     return { kind: "refuse", text: "I'm Cubby, Sunnybrook's AI assistant, so I stick to questions about the center: hours, meals, events, tuition, pickups and policies." };
   if (SAFETY.test(q)) return { kind: "topic", topic: "safety" };
   if (HEALTH.test(q)) return { kind: "topic", topic: "health" };
   if (INCIDENT.test(q)) return { kind: "topic", topic: "incident" };
   if (MEDICATION.test(q)) return { kind: "topic", topic: "medication" };
+  if (FRUSTRATED.test(q)) return { kind: "topic", topic: "other_frustrated" as TopicId };
   if (CHILD_RECORD.some((r) => r.test(q)))
     return {
       kind: "redirect",
