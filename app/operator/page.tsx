@@ -24,9 +24,10 @@ export default function OperatorPage() {
 
   return (
     <div className="mx-auto min-h-[100dvh] max-w-5xl bg-slate-50">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
+      <header className="sticky top-0 z-10 border-b border-line bg-white">
+        <div className="concept-bar">Concept for brightwheel · AI Front Desk prototype</div>
         <div className="flex items-center gap-3 px-4 py-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white">⚙️</div>
+          <div className="bw-gradient flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white">SB</div>
           <div className="flex-1">
             <div className="text-sm font-semibold">Front desk control center</div>
             <div className="text-xs text-slate-500">

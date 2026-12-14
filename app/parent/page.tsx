@@ -42,8 +42,9 @@ export default function ParentPage() {
 
   return (
     <div className="mx-auto flex h-[100dvh] max-w-md flex-col bg-white sm:border-x sm:border-slate-200">
-      <header className="flex items-center gap-3 bg-brand-600 px-4 py-3 text-white">
-        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-lg">☀️</div>
+      <div className="concept-bar">Concept for brightwheel · AI Front Desk prototype</div>
+      <header className="bw-gradient flex items-center gap-3 px-4 py-3 text-white">
+        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-sm font-bold text-brand-600">SB</div>
         <div className="flex-1">
           <div className="text-sm font-semibold leading-tight">{CENTER.name}</div>
           <div className="text-xs text-white/80">Front desk · usually instant, staff for anything sensitive</div>

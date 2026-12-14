@@ -31,6 +31,8 @@ export default function EvalsPage() {
   const total = res?.results.length ?? 0;
 
   return (
+    <>
+    <div className="concept-bar">Concept for brightwheel · AI Front Desk prototype</div>
     <div className="mx-auto max-w-5xl p-4">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -83,5 +85,6 @@ export default function EvalsPage() {
         {!res && <div className="p-6 text-sm text-slate-400">Press “Run evals”. Nothing is written to the live demo.</div>}
       </div>
     </div>
+    </>
   );
 }

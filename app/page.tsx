@@ -12,10 +12,12 @@ const STEPS = [
 export default function Home() {
   return (
     <div className="min-h-[100dvh]">
+      <div className="concept-bar">Concept for brightwheel · AI Front Desk prototype · fictional center and data</div>
       <div className="mx-auto max-w-7xl px-4 py-5">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">AI Front Desk prototype</h1>
+            <div className="text-xs font-medium uppercase tracking-wide text-brand-600">Concept for brightwheel</div>
+            <h1 className="text-xl font-semibold text-slate-900">AI Front Desk</h1>
             <p className="text-sm text-slate-600">One front desk for every parent question, with special care where a wrong or slow answer hurts.</p>
           </div>
           <div className="flex gap-2">
