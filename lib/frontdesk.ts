@@ -184,6 +184,7 @@ function pickupCheck(c: Ctx): Message {
       text: `Yes. ${person.name} is on ${FAMILY.child}'s authorized pickup list, and I've told ${FAMILY.teacher} that ${first} is picking up today.`,
       card: {
         title: "Pickup today",
+        verdict: { label: `Yes, ${first} can pick up`, tone: "good", detail: "On the authorized list · photo ID at the door" },
         rows: [
           ["Picking up", `${person.name} (${person.relation})`],
           ["On the list", "Yes, from your enrollment record"],
@@ -275,7 +276,7 @@ export function handleFlow(s: State, messageId: string, input: FlowInput): void 
     parent(`I'll be there around ${fmtTime(input.eta)}.`);
     ai(s, {
       text: `Done. ${FAMILY.teacher} knows you'll arrive around ${fmtTime(input.eta)}, and a teacher will stay with ${FAMILY.child}.`,
-      card: { title: "Late pickup today", rows: [["Your ETA", fmtTime(input.eta)], ["Classroom told", `${FAMILY.teacher}, ${FAMILY.classroom}`], ["Estimated fee", `$${fee}`], ["Why", why], ["Billed", "On your next statement"]] },
+      card: { title: "Late pickup today", verdict: { label: fee ? `Estimated fee $${fee}` : "No late fee", tone: fee ? "warn" : "good", detail: `ETA ${fmtTime(input.eta)} · ${FAMILY.teacher} knows` }, rows: [["Your ETA", fmtTime(input.eta)], ["Classroom told", `${FAMILY.teacher}, ${FAMILY.classroom}`], ["Estimated fee", `$${fee}`], ["Why", why], ["Billed", "On your next statement"]] },
       sources: p ? [ref(p)] : [],
       status: "notified",
     });
@@ -362,6 +363,7 @@ export function handleFlow(s: State, messageId: string, input: FlowInput): void 
     card: calc
       ? {
           title: "Earliest return under the illness policy",
+          verdict: { label: calc.earliest, tone: "info", detail: "Earliest return under the policy · the director confirms" },
           rows: [
             ["Earliest return", calc.earliest],
             ["If", `no fever or symptoms and no fever-reducing medicine before then`],

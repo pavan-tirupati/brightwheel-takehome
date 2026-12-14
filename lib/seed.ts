@@ -11,6 +11,12 @@ export const CENTER = {
   timezone: "America/Chicago",
 };
 
+// The assistant's name and label: one place to change it.
+export const ASSISTANT = {
+  name: "Front desk",
+  label: "AI assistant",
+};
+
 export const FAMILY = {
   parent: "Jordan",
   child: "Mia",
@@ -267,7 +273,7 @@ export function seedState(): State {
       {
         id: "welcome",
         role: "ai",
-        text: `Hi ${FAMILY.parent}! I'm the ${CENTER.name} front desk. I answer from the center's own handbook, calendar and menu, and I'll tell you if I don't know. Anything about health or safety goes straight to a person.`,
+        text: `Hi ${FAMILY.parent}! I'm ${ASSISTANT.name === "Front desk" ? `the ${CENTER.name} front desk` : `${ASSISTANT.name}, the ${CENTER.name} ${ASSISTANT.label}`}. I answer from the center's own handbook, calendar and menu, and I'll tell you if I don't know. Anything about health or safety goes straight to a person.`,
         at: new Date().toISOString(),
       },
     ],

@@ -1,5 +1,5 @@
 import { CENTER, FAMILY, TOPICS } from "./seed";
-import type { Card, Entry, Path, TopicId } from "./types";
+import type { Card, Entry, Path, TopicId, Verdict } from "./types";
 
 // Hybrid answering (Pavan's GE lesson: simple repeated questions don't need a model).
 //   1. "data" path: a deterministic matcher answers plain facts (hours, holidays, menu,
@@ -41,10 +41,35 @@ export function todayTag(now = new Date()): string {
 
 const TOPIC_IDS = [...TOPICS.map((t) => t.id), "other", "off_topic"] as (TopicId | "off_topic")[];
 
-export function cardFor(e: Entry, lines?: string[]): Card {
-  if (e.facts) return { title: e.title, rows: Object.entries(e.facts) };
+// The answer to a yes/no question goes first, big, so it can't blend into the details.
+function verdictFor(e: Entry, lines: string[] | undefined, question: string): Verdict | undefined {
+  const q = question.toLowerCase();
+  if (e.topic === "hours_holidays" && lines?.length === 1) {
+    const m = lines[0].match(/^(.*?) \((.+)\): (.*)$/);
+    if (m) {
+      const [, date, name, status] = m;
+      if (/^CLOSED/i.test(status)) return { label: "Closed", tone: "bad", detail: `${name}, ${date}${status.replace(/^CLOSED\.?/i, "").trim() ? ` · ${status.replace(/^CLOSED\.?\s*/i, "")}` : ""}` };
+      const early = status.match(/early close at ([\d:]+ [AP]M)/i);
+      if (early) return { label: `Open until ${early[1]}`, tone: "warn", detail: `${name}, ${date} · early close` };
+      if (/^OPEN|^open/.test(status)) return { label: "Open", tone: "good", detail: `${name}, ${date} · regular hours, 7:00 AM to 6:00 PM` };
+    }
+  }
+  if (e.facts && /slip|permission/.test(q) && e.facts["Permission slip"]) {
+    const v = e.facts["Permission slip"];
+    if (/^required|^yes/i.test(v)) return { label: "Yes, a slip is needed", tone: "warn", detail: v.replace(/^Required,?\s*/i, "") };
+    if (/not needed/i.test(v)) return { label: "No slip needed", tone: "good" };
+  }
+  if (e.facts && /how much|cost|price|fee/.test(q) && e.facts.Cost) return { label: e.facts.Cost.split(/[;,]/)[0], tone: "info", detail: e.title };
+  if (e.facts && /when|what time|date/.test(q) && e.facts.When) return { label: e.facts.When, tone: "info", detail: e.title };
+  if (e.id === "meals" && /forgot|lunch/.test(q)) return { label: "Yes, lunch is covered", tone: "good", detail: "Your child gets the center lunch, nothing to do" };
+  return undefined;
+}
+
+export function cardFor(e: Entry, lines?: string[], question = ""): Card {
+  const verdict = verdictFor(e, lines, question);
+  if (e.facts) return { title: e.title, verdict, rows: Object.entries(e.facts) };
   const rows = lines && lines.length ? lines : e.body.split("\n").length > 1 ? e.body.split("\n") : e.body.split(/(?<=\.)\s+/);
-  return { title: e.title, rows };
+  return { title: e.title, verdict, rows };
 }
 
 // ---------------- Deterministic data matcher ----------------
@@ -133,7 +158,7 @@ export function dataMatch(question: string, knowledge: Entry[], now = new Date()
   return { topic, topicScore, poolSize: pool.length, hits: hits.filter((h, i) => i === 0 || (topic === "meals" && h.score >= 3)).slice(0, 2) };
 }
 
-function fromMatch(m: Match, path: Path): Classified {
+function fromMatch(m: Match, path: Path, question = ""): Classified {
   if (!m.hits.length) return { topic: m.topic, answerable: false, answer: "", sourceIds: [], path };
   const main = m.hits[0];
   const extra = m.hits
@@ -146,7 +171,7 @@ function fromMatch(m: Match, path: Path): Classified {
     answer: extra ? `Also from the ${m.hits[1].e.source}:\n${extra}` : "",
     sourceIds: m.hits.map((h) => h.e.id),
     path,
-    card: cardFor(main.e, main.lines),
+    card: cardFor(main.e, main.lines, question),
   };
 }
 
@@ -228,7 +253,7 @@ async function geminiCall(question: string, knowledge: Entry[]): Promise<Classif
       answer: String(parsed.answer || "").replace(/\s*—\s*/g, ", "),
       sourceIds: ids,
       path: "llm",
-      card: first?.facts ? cardFor(first) : undefined,
+      card: first?.facts ? cardFor(first, undefined, question) : undefined,
     };
   } finally {
     clearTimeout(timer);
@@ -240,7 +265,7 @@ export async function classify(question: string, knowledge: Entry[]): Promise<Cl
   // Confident = a structured topic, a clear topic keyword, and a clear best entry.
   const best = m.hits[0]?.score ?? 0;
   const confident = STRUCTURED.includes(m.topic) && m.topicScore >= 1 && (best >= 2 || (best >= 1 && m.poolSize === 1));
-  if (confident) return fromMatch(m, "data");
+  if (confident) return fromMatch(m, "data", question);
   if (KEY) {
     try {
       return await gemini(question, knowledge);
@@ -248,5 +273,5 @@ export async function classify(question: string, knowledge: Entry[]): Promise<Cl
       console.error("Gemini failed, using fallback matcher:", err);
     }
   }
-  return fromMatch(m, "fallback");
+  return fromMatch(m, "fallback", question);
 }

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { clock, shortDate, useFrontDesk } from "@/lib/client";
-import { CENTER, FAMILY } from "@/lib/seed";
+import { ASSISTANT, CENTER, FAMILY } from "@/lib/seed";
 import { suggestions } from "@/lib/suggest";
 import type { Card, Message } from "@/lib/types";
 
@@ -47,7 +47,7 @@ export default function ParentPage() {
         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-sm font-bold text-brand-600">SB</div>
         <div className="flex-1">
           <div className="text-sm font-semibold leading-tight">{CENTER.name}</div>
-          <div className="text-xs text-white/80">Front desk · usually instant, staff for anything sensitive</div>
+          <div className="text-xs text-white/80">{ASSISTANT.name === "Front desk" ? "Front desk" : `${ASSISTANT.name}, ${ASSISTANT.label}`} · instant answers, a person for anything sensitive</div>
         </div>
       </header>
       <div className="border-b border-slate-100 bg-brand-50 px-4 py-1.5 text-[11px] text-brand-900">
@@ -112,7 +112,7 @@ function Bubble({ m, post }: { m: Message; post: (u: string, b: unknown) => Prom
             {CENTER.director}, {CENTER.directorTitle} <span className="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-800">a person</span>
           </span>
         ) : (
-          "Front desk (AI)"
+          `${ASSISTANT.name} (${ASSISTANT.label})`
         )}{" "}
         · {clock(m.at)}
       </div>
@@ -142,7 +142,16 @@ function AnswerCard({ card, spaced }: { card: Card; spaced: boolean }) {
   const rows = card.rows as (string | [string, string])[];
   return (
     <div className={`${spaced ? "mt-2" : ""} overflow-hidden rounded-xl bg-white ring-1 ring-slate-200`}>
-      <div className="bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-900">{card.title}</div>
+      {card.verdict && (
+        <div className={`px-3 py-2.5 ${{ good: "bg-emerald-50", bad: "bg-rose-50", warn: "bg-amber-50", info: "bg-brand-50" }[card.verdict.tone]}`}>
+          <div className={`text-lg font-bold leading-tight ${{ good: "text-emerald-700", bad: "text-rose-700", warn: "text-amber-700", info: "text-brand-700" }[card.verdict.tone]}`}>
+            {{ good: "✓ ", bad: "✕ ", warn: "! ", info: "" }[card.verdict.tone]}
+            {card.verdict.label}
+          </div>
+          {card.verdict.detail && <div className="mt-0.5 text-xs text-slate-600">{card.verdict.detail}</div>}
+        </div>
+      )}
+      <div className="border-t border-line bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-900">{card.title}</div>
       <div className="divide-y divide-slate-100">
         {rows.map((r, i) =>
           Array.isArray(r) ? (

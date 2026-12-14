@@ -37,8 +37,15 @@ export interface Entry {
   date?: string; // YYYY-MM-DD for dated items (events), drives suggestions
 }
 
+export interface Verdict {
+  label: string; // "Open", "Closed", "Yes", "Fee $25"...
+  tone: "good" | "bad" | "warn" | "info";
+  detail?: string; // e.g. "Regular hours, 7:00 AM to 6:00 PM"
+}
+
 export interface Card {
   title: string;
+  verdict?: Verdict;
   rows: [string, string][] | string[];
 }
 
