@@ -72,7 +72,7 @@ export const SEED_KNOWLEDGE: Entry[] = [
       "Wed Nov 11, 2026 (Veterans Day): OPEN, regular hours.",
       "Thu Nov 26 and Fri Nov 27, 2026 (Thanksgiving): CLOSED.",
       "Thu Dec 24, 2026 (Christmas Eve): open, early close at 1:00 PM.",
-      "Fri Dec 25, 2026 (Christmas): CLOSED.",
+      "Fri Dec 25, 2026 (Christmas Day): CLOSED.",
       "Thu Dec 31, 2026 (New Year's Eve): open, early close at 3:00 PM.",
       "Fri Jan 1, 2027 (New Year's Day): CLOSED.",
       "Mon Jan 18, 2027 (Martin Luther King Jr. Day): CLOSED.",
@@ -126,6 +126,8 @@ export const SEED_KNOWLEDGE: Entry[] = [
     source: "Events calendar",
     updatedAt: "2026-12-08T15:00:00.000Z",
     updatedBy: by,
+    date: "2026-12-18",
+    facts: { When: "Fri Dec 18, 10:00 to 11:30 AM", Where: "Playground, all classrooms", Cost: "Free", "Permission slip": "Required, due Wed Dec 16 (Forms tab)", "If no slip": "Indoor craft instead" },
   },
   {
     id: "gym_bus",
@@ -135,6 +137,7 @@ export const SEED_KNOWLEDGE: Entry[] = [
     source: "Events calendar",
     updatedAt: T,
     updatedBy: by,
+    facts: { When: "Every Tuesday, 10:00 AM", Who: "Toddler, Preschool and Pre-K", Cost: "$12 per month add-on, billed with tuition", "Permission slip": "Yes, one slip covers the school year" },
   },
   {
     id: "picture_day",
@@ -144,6 +147,8 @@ export const SEED_KNOWLEDGE: Entry[] = [
     source: "Events calendar",
     updatedAt: T,
     updatedBy: by,
+    date: "2027-01-14",
+    facts: { When: "Thu Jan 14, 2027, morning", Cost: "Free to take part; packages from $25", "Permission slip": "Not needed", Retakes: "Thu Jan 28" },
   },
   {
     id: "singalong",
@@ -153,6 +158,8 @@ export const SEED_KNOWLEDGE: Entry[] = [
     source: "Events calendar",
     updatedAt: T,
     updatedBy: by,
+    date: "2026-12-23",
+    facts: { When: "Wed Dec 23, 4:30 to 5:15 PM", Where: "Big room", Cost: "Free, no RSVP" },
   },
   {
     id: "tours",

@@ -17,12 +17,14 @@ Format: the call, the alternative rejected, why. "Pavan override" marks where Pa
 | P9 | Child-specific records (naps, balance) point to the Daily Feed and Billing. | Answer from records | Tenet 6. Those screens already show the live truth; the front desk stays center-wide. |
 | P10 | "I don't know" creates a gap; the operator answers once and can save it as knowledge. | Let the model guess; generic fallback text | Tenet 4 and 5: the center's words, and every gap teaches the system. |
 | P11 | Success metric: questions resolved with no follow-up call or message on the same topic within a day. Guardrail: every health or urgent question reaches staff, plus staff response time. | Thumbs up/down as the main metric; "flagged wrong answers" guardrail | Behavioral beats sparse, biased ratings. Pavan rejected flagged-wrong-answers: it needs an explicit action, which is rare. |
+| P12a | Observability in the operator view = what parents asked and where it struggled, not latency or model paths. | Engineering telemetry columns | **Pavan's call**: for a prototype, user and UX value come first. Routing detail lives here and on the eval page. |
 | P12 | Not built (roadmap): acting with pre-approval (absence/pickup changes in records), proactive outreach, snow-closure broadcast, tour booking into a calendar, prospective-parent leads. | Building more surface | Timebox. Show vision in the write-up instead. |
 
 ## Technical (plain English, for the CTO deep dive)
 
 | # | Call | Rejected | Why |
 |---|------|----------|-----|
+| T0 | Hybrid routing. Plain facts (hours, holidays, menu, events, tuition, tours) are answered straight from the center's data by a deterministic matcher, with no model call. The model is used only when the matcher isn't confident. | Send every question to the model | Pavan's GE lesson: repeated simple questions don't need a model. Faster (no model round trip), free, and identical every time. The eval page shows which path each answer took. |
 | T1 | Put the center's whole knowledge base (about 20 short entries) in every prompt and require the model to cite entry ids. The server throws away any answer that cites nothing or cites an id that doesn't exist. | Vector search RAG (chunk, embed, retrieve) | At this size it all fits; fewer moving parts, nothing to mis-retrieve. Citations make every answer checkable. At scale (a 56-page handbook, thousands of centers) add retrieval in front. |
 | T2 | Deterministic keyword rules run before the model for health, safety, injuries and medication. | Trust the model's classification alone | A model miss on "fever" can never send a health question down the auto path. Belt and suspenders. |
 | T3 | Model: Google Gemini on the free tier (AI Studio key), temperature 0, JSON output with a fixed schema. Model name is a setting (GEMINI_MODEL). | Paid Claude/OpenAI; open models on Groq | Assignment asks for a free-tier model; Gemini's free tier supports structured JSON output. Temperature 0 means the same question gets the same answer. Note: free-tier inputs may be used by Google to improve products, which is fine for a fictional center but not for real families. Production would use a paid, no-training tier. |
@@ -33,6 +35,21 @@ Format: the call, the alternative rejected, why. "Pavan override" marks where Pa
 | T8 | The trust dial is enforced on the server, and locked topics are rejected there too. | Enforce in the UI only | A UI-only lock is not a lock. |
 | T9 | One demo family, no login, a Reset button. | Auth and multiple families | Out of scope for a prototype; noted as a known limit. |
 | T10 | Next.js on Vercel, API key only on the server. | Client-side model calls | Keeps the key secret; one deploy for UI and API. |
+
+## Lessons from Pavan's GE HealthCare conversational assistant, and where they show up
+
+| GE lesson (Pavan) | In this prototype |
+|---|---|
+| Repeated simple questions per persona need no complex setup; pull values only when needed | Hybrid routing (T0): data answers facts, model only when needed |
+| Response time matters as you scale | Fast path skips the model; model calls time out at 12 s and fall back to the data matcher |
+| Suggested questions are loved, but only when relevant | 3 to 4 suggestions picked from today's context: time of day, next closure, next event |
+| Formatting is crucial; dense output is hard to consume | Answer cards (event: when, where, cost, slip; late fee: ETA, fee, why) instead of paragraphs |
+| Hard decisions on determinism and temperature for high-impact answers | Temperature 0; fees computed in code; health and safety decided by rules, never the model |
+| Evals are tricky but key | /evals: 22 questions with expected behavior, live pass/fail. It caught 2 real bugs during the build ("Christmas Day" matched Christmas Eve; "tours" vs "tour") |
+| Observability | Kept to what the operator needs: what was asked, where it struggled (highlighted), one-tap fix. Engineering telemetry cut (Pavan's call: UX first for a prototype) |
+| Guardrails are an absolute need; people stray or misuse | Off-topic and prompt-injection refusals, no personal info, no medical advice, locked health and safety topics |
+| Trust is non-negotiable: no hallucination | Every answer shows its source and last-updated date; no valid citation, no answer |
+| Feedback mechanism | Thumbs up/down on answers; a thumbs-down lands in the operator's Inbox to fix. Supporting signal only, not the success metric (P11) |
 
 ## Open for Pavan to decide
 - Fever: add an "earliest return" helper (for example, "if the fever broke at 3 PM today, the earliest return under this policy is Thursday 3 PM")? Research suggests it is what parents really ask. Currently not built: the AI only quotes the policy line next to the parent's reading.

@@ -33,6 +33,13 @@ export interface Entry {
   updatedAt: string; // ISO
   updatedBy: string;
   fields?: Record<string, number>; // structured numbers the policy logic uses
+  facts?: Record<string, string>; // key facts shown as an answer card
+  date?: string; // YYYY-MM-DD for dated items (events), drives suggestions
+}
+
+export interface Card {
+  title: string;
+  rows: [string, string][] | string[];
 }
 
 export interface SourceRef {
@@ -51,7 +58,12 @@ export interface Message {
   at: string;
   sources?: SourceRef[];
   /** What happened to this question; drives the status line under an AI message. */
-  status?: "answered" | "pending_review" | "escalated" | "urgent" | "gap" | "redirect" | "notified";
+  status?: "answered" | "pending_review" | "escalated" | "urgent" | "gap" | "redirect" | "notified" | "refused";
+  card?: Card;
+  feedback?: "up" | "down";
+  /** The question this message answers (for feedback). */
+  question?: string;
+  logId?: string;
   /** A guided follow-up the parent can complete inline. */
   flow?: "health" | "late" | "absence";
   flowDone?: boolean;
@@ -81,7 +93,11 @@ export type Outcome =
   | "handed_off"
   | "gap"
   | "redirected"
-  | "classroom_notified";
+  | "classroom_notified"
+  | "refused";
+
+/** How the answer was produced. */
+export type Path = "rule" | "data" | "llm" | "fallback";
 
 export interface LogEntry {
   id: string;
@@ -89,8 +105,10 @@ export interface LogEntry {
   question: string;
   topic: TopicId;
   outcome: Outcome;
-  engine: "gemini" | "offline" | "rule";
+  path: Path;
+  latencyMs: number;
   sourceIds: string[];
+  feedback?: "up" | "down";
 }
 
 export interface ClassroomNote {

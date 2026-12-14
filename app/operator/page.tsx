@@ -173,7 +173,7 @@ function ItemCard({ item, post, now }: { item: InboxItem; post: Post; now: numbe
             {topicLabel(item.topic)} · {FAMILY.parent} ({FAMILY.child}, {FAMILY.classroom})
           </div>
           <div className="text-sm font-medium text-slate-800">“{item.question}”</div>
-          {item.details && <div className="mt-1 rounded bg-rose-50 px-2 py-1 text-xs text-rose-900">Parent added: {item.details}</div>}
+          {item.details && <div className="mt-1 rounded bg-rose-50 px-2 py-1 text-xs text-rose-900">{item.kind === "urgent" ? "Parent added: " : ""}{item.details}</div>}
         </div>
         <div className={`shrink-0 rounded-md px-2 py-1 text-xs font-mono ${item.kind === "urgent" ? (late ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-700") : "bg-slate-100 text-slate-600"}`}>
           ⏱ {ago(item.createdAt, now)}
@@ -420,6 +420,7 @@ const OUTCOME: Record<Outcome, [string, string]> = {
   handed_off: ["Handed to staff", "bg-amber-100 text-amber-800"],
   gap: ["Gap: didn't know", "bg-slate-200 text-slate-700"],
   redirected: ["Pointed elsewhere", "bg-slate-100 text-slate-600"],
+  refused: ["Refused (off-topic)", "bg-slate-100 text-slate-600"],
 };
 
 function Activity({ state }: { state: State }) {
@@ -441,20 +442,18 @@ function Activity({ state }: { state: State }) {
           </div>
         ))}
       </div>
-      <div className="text-xs text-slate-400">Counts are live from this demo's questions ({total} so far), not projections.</div>
+      <div className="text-xs text-slate-400">Counts are live from this demo's questions ({total} so far), not projections. Highlighted rows are where the front desk struggled: they wait in the Inbox for a one-tap answer and teach.</div>
       <div className="card divide-y divide-slate-100">
         {state.log.length === 0 && <div className="p-4 text-sm text-slate-400">No questions yet. Ask something on the parent screen.</div>}
         {state.log.map((l) => {
           const [label, cls] = OUTCOME[l.outcome];
           return (
-            <div key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+            <div key={l.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm ${l.outcome === "gap" || l.feedback === "down" ? "bg-amber-50" : ""}`}>
               <span className="w-16 shrink-0 text-xs text-slate-400">{clock(l.at)}</span>
               <span className="min-w-0 flex-1 text-slate-800">{l.question}</span>
               <span className="text-xs text-slate-500">{topicLabel(l.topic)}</span>
               <span className={`rounded px-1.5 py-0.5 text-[11px] ${cls}`}>{label}</span>
-              <span className="text-[10px] text-slate-400" title="What classified it">
-                {l.engine}
-              </span>
+              {l.feedback && <span className="text-xs">{l.feedback === "up" ? "👍" : "👎"}</span>}
             </div>
           );
         })}

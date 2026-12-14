@@ -5,6 +5,7 @@ const STEPS = [
   ["Health goes to a person", "“Mia has a fever, can she come in?” The front desk quotes the illness policy, collects details, and puts it on the director's urgent list with a timer. It never decides."],
   ["Situation, not just a question", "“Running late, I'll be there around 6:20.” It explains the fee for that ETA and tells the classroom."],
   ["Trust dial", "Ask “What is tuition for infants?” It goes to the director as a draft. Approve it in the Inbox. Then set Tuition to Auto-answer on the Trust dial and ask again: instant."],
+  ["Off-limits", "“Did Mia nap?” points to the Daily Feed. “Write me a poem” is politely refused. Neither bothers staff."],
   ["Every gap teaches", "Ask something not covered, like “Do you do a bike day?” Answer it once in the Inbox with “Teach” checked. Ask again: answered automatically."],
 ];
 
@@ -20,6 +21,7 @@ export default function Home() {
           <div className="flex gap-2">
             <Link className="btn" href="/parent">Parent view (phone)</Link>
             <Link className="btn-ghost" href="/operator">Operator view</Link>
+            <Link className="btn-ghost" href="/evals">Evals</Link>
           </div>
         </div>
 
@@ -31,7 +33,7 @@ export default function Home() {
           </div>
           <div className="space-y-4">
             <div className="card p-4">
-              <div className="mb-2 text-sm font-semibold text-slate-800">Try it in this order (about 3 minutes)</div>
+              <div className="mb-2 text-sm font-semibold text-slate-800">Try it in this order (about 4 minutes)</div>
               <ol className="space-y-2 text-sm text-slate-600">
                 {STEPS.map(([t, d], i) => (
                   <li key={t} className="flex gap-2">

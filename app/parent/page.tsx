@@ -2,20 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { clock, shortDate, useFrontDesk } from "@/lib/client";
 import { CENTER, FAMILY } from "@/lib/seed";
-import type { Message } from "@/lib/types";
+import { suggestions } from "@/lib/suggest";
+import type { Card, Message } from "@/lib/types";
 
-const SUGGESTIONS = [
-  "Are you open on Veterans Day?",
-  "What is the tuition for infants?",
-  "Mia has a fever, can she come in today?",
-  "I forgot to pack lunch. What's lunch today?",
-  "How can I schedule a tour?",
-  "Running late, I'll be there around 6:20",
-  "Mia's not coming in today",
-  "When is the petting zoo and do I need a permission slip?",
-  "Can a teacher give her Tylenol?",
-  "Are you open Christmas Eve?",
-];
 
 const STATUS: Record<string, { text: string; cls: string }> = {
   answered: { text: "Answered from the center's own info", cls: "text-emerald-700" },
@@ -25,6 +14,7 @@ const STATUS: Record<string, { text: string; cls: string }> = {
   gap: { text: "Not in the center's info. Sent to the front desk", cls: "text-slate-600" },
   redirect: { text: "Pointed you to the right place", cls: "text-slate-600" },
   notified: { text: "Classroom notified", cls: "text-emerald-700" },
+  refused: { text: "Outside what the front desk does", cls: "text-slate-500" },
 };
 
 export default function ParentPage() {
@@ -74,7 +64,7 @@ export default function ParentPage() {
 
       <div className="border-t border-slate-100 bg-white">
         <div className="flex gap-2 overflow-x-auto px-3 pt-2 pb-1 [scrollbar-width:none]">
-          {SUGGESTIONS.map((s) => (
+          {(state ? suggestions(state.knowledge) : []).map((s) => (
             <button key={s} className="chip shrink-0 !py-1 text-xs" onClick={() => ask(s)} disabled={sending}>
               {s}
             </button>
@@ -127,6 +117,7 @@ function Bubble({ m, post }: { m: Message; post: (u: string, b: unknown) => Prom
       </div>
       <div className={`max-w-[90%] rounded-2xl rounded-bl-sm px-4 py-2.5 text-sm whitespace-pre-line ${staff ? "border border-brand-100 bg-brand-50" : "bg-slate-100"}`}>
         {m.text}
+        {m.card && <AnswerCard card={m.card} spaced={!!m.text} />}
         {!!m.sources?.length && (
           <div className="mt-2 flex flex-wrap gap-1.5 border-t border-slate-200 pt-2">
             {m.sources.map((s) => (
@@ -137,9 +128,50 @@ function Bubble({ m, post }: { m: Message; post: (u: string, b: unknown) => Prom
           </div>
         )}
       </div>
-      {st && <div className={`ml-1 mt-1 text-[11px] ${st.cls}`}>● {st.text}</div>}
+      <div className="ml-1 mt-1 flex items-center gap-3 text-[11px]">
+        {st && <span className={st.cls}>● {st.text}</span>}
+        {(m.status === "answered" || m.status === "notified") && m.question && <Thumbs m={m} post={post} />}
+      </div>
       {m.flow && !m.flowDone && <Flow m={m} post={post} />}
     </div>
+  );
+}
+
+function AnswerCard({ card, spaced }: { card: Card; spaced: boolean }) {
+  const rows = card.rows as (string | [string, string])[];
+  return (
+    <div className={`${spaced ? "mt-2" : ""} overflow-hidden rounded-xl bg-white ring-1 ring-slate-200`}>
+      <div className="bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-900">{card.title}</div>
+      <div className="divide-y divide-slate-100">
+        {rows.map((r, i) =>
+          Array.isArray(r) ? (
+            <div key={i} className="flex gap-3 px-3 py-1.5 text-[13px]">
+              <span className="w-28 shrink-0 text-slate-500">{r[0]}</span>
+              <span className="font-medium text-slate-800">{r[1]}</span>
+            </div>
+          ) : (
+            <div key={i} className="px-3 py-1.5 text-[13px] text-slate-800">
+              {r}
+            </div>
+          ),
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Thumbs({ m, post }: { m: Message; post: (u: string, b: unknown) => Promise<unknown> }) {
+  if (m.feedback) return <span className="text-slate-400">{m.feedback === "up" ? "Thanks for the feedback" : "Thanks. The director will take a look."}</span>;
+  return (
+    <span className="flex items-center gap-1 text-slate-400">
+      Helpful?
+      <button aria-label="Helpful" className="rounded px-1 hover:bg-slate-100" onClick={() => post("/api/feedback", { messageId: m.id, value: "up" })}>
+        👍
+      </button>
+      <button aria-label="Not helpful" className="rounded px-1 hover:bg-slate-100" onClick={() => post("/api/feedback", { messageId: m.id, value: "down" })}>
+        👎
+      </button>
+    </span>
   );
 }
 
