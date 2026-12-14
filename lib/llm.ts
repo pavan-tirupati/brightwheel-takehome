@@ -148,9 +148,12 @@ export function dataMatch(question: string, knowledge: Entry[], now = new Date()
       let score = overlap(e.title + " " + e.body, qw);
       let chosen: string[] = [];
       if (lines.length > 2) {
+        // On the calendar, "open"/"closed" describe the answer, not which day was asked about,
+        // so "open on Christmas?" must not pick Christmas Eve just because that line says "open".
+        const lineWords = e.topic === "hours_holidays" ? new Set([...qw].filter((w) => !/^(open|close|closed|closing|early)$/.test(w))) : qw;
         const ls = (l: string) => {
           const ll = l.toLowerCase();
-          return overlap(l, qw) + bigrams.filter((b) => ll.includes(b)).length * 2 + (wantToday && l.startsWith(tag) ? 5 : 0) + (wantTomorrow && l.startsWith(tmr) ? 5 : 0);
+          return overlap(l, lineWords) + bigrams.filter((b) => ll.includes(b)).length * 2 + (wantToday && l.startsWith(tag) ? 5 : 0) + (wantTomorrow && l.startsWith(tmr) ? 5 : 0);
         };
         const top = Math.max(...lines.map(ls));
         if (top > 0) {
