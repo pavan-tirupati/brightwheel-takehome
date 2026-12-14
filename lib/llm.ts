@@ -249,7 +249,7 @@ async function geminiCall(question: string, knowledge: Entry[]): Promise<Classif
     },
   };
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000); // parents shouldn't wait; the data matcher takes over
+  const timer = setTimeout(() => ctrl.abort(), 5000); // parents shouldn't wait; the data matcher takes over
   try {
     const res = await fetch(url, {
       method: "POST",

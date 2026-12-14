@@ -41,7 +41,7 @@ export default function EvalsPage() {
           </Link>
           <h1 className="text-xl font-semibold text-slate-900">Front desk evals</h1>
           <p className="max-w-2xl text-sm text-slate-600">
-            41 parent questions with the behavior we expect, plus 4 checks of the fever return-date math, run live against the real front desk on the starting data. We test what it does (answer, hold for approval, get a person, admit it doesn't know, refuse), not only what it says.
+            Parent questions with the behavior we expect, plus checks of the fever return-date math, run live against the real front desk on the starting data. We test what it does (answer, hold for approval, get a person, admit it doesn't know, refuse), not only what it says.
           </p>
         </div>
         <button className="btn" onClick={run} disabled={busy}>
