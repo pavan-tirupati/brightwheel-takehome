@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 type Body =
   | { action: "setMode"; topic: TopicId; mode: Mode }
+  | { action: "setTarget"; minutes: number }
   | { action: "saveEntry"; entry: Entry }
   | { action: "deleteEntry"; id: string }
   | { action: "resolve"; itemId: string; reply: string; teach: boolean; topic?: TopicId; approve?: boolean }
@@ -19,6 +20,11 @@ export async function POST(req: Request) {
 
   const { state } = await mutate((s) => {
     switch (body.action) {
+      case "setTarget": {
+        const m = Math.round(Number(body.minutes));
+        if (m >= 1 && m <= 240) s.urgentTargetMin = m;
+        return;
+      }
       case "setMode": {
         const t = TOPICS.find((x) => x.id === body.topic);
         if (!t) return;

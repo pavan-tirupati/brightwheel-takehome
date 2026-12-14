@@ -137,4 +137,6 @@ export interface State {
   log: LogEntry[];
   classroom: ClassroomNote[];
   pickupList?: PickupPerson[];
+  /** The director's own target for replying to urgent messages, in minutes. */
+  urgentTargetMin?: number;
 }

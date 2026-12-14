@@ -8,7 +8,7 @@ type Tab = "inbox" | "dial" | "knowledge" | "activity";
 type Post = (u: string, b: unknown) => Promise<unknown>;
 
 const topicLabel = (t: TopicId) => TOPICS.find((x) => x.id === t)?.label ?? "Not covered yet";
-const URGENT_TARGET_MIN = 5; // the center's own response target, editable in a real build
+const DEFAULT_TARGET_MIN = 5; // starting value only; each director sets their own
 
 export default function OperatorPage() {
   const { state, meta, post } = useFrontDesk(2500);
@@ -91,18 +91,20 @@ function Inbox({ state, post }: { state: State; post: Post }) {
   const drafts = open.filter((i) => i.kind === "draft" || i.kind === "approval");
   const rest = open.filter((i) => i.kind === "gap" || i.kind === "handoff");
   const done = state.items.filter((i) => i.resolvedAt).slice(0, 6);
+  const target = state.urgentTargetMin ?? DEFAULT_TARGET_MIN;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       <div className="space-y-6">
+        <TargetSetting value={target} post={post} />
         <Section title="Urgent: a person needs to respond" tone="rose" empty="Nothing urgent. Health, injury and safety questions land here with a timer." items={urgent}>
-          {(i) => <ItemCard key={i.id} item={i} post={post} now={now} />}
+          {(i) => <ItemCard key={i.id} item={i} post={post} now={now} target={target} />}
         </Section>
         <Section title="Waiting for your approval" tone="amber" empty="Nothing to approve. Drafts for 'Draft for my approval' topics and pickup-list requests queue here." items={drafts}>
-          {(i) => <ItemCard key={i.id} item={i} post={post} now={now} />}
+          {(i) => <ItemCard key={i.id} item={i} post={post} now={now} target={target} />}
         </Section>
         <Section title="Gaps and handoffs: answer once, teach the front desk" tone="slate" empty="No gaps. Questions the center's info doesn't cover land here." items={rest}>
-          {(i) => <ItemCard key={i.id} item={i} post={post} now={now} />}
+          {(i) => <ItemCard key={i.id} item={i} post={post} now={now} target={target} />}
         </Section>
         {done.length > 0 && (
           <div>
@@ -135,6 +137,22 @@ function Inbox({ state, post }: { state: State; post: Post }) {
         </div>
         </div>
       </aside>
+    </div>
+  );
+}
+
+function TargetSetting({ value, post }: { value: number; post: Post }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-100">
+      <span>Flag urgent messages in red if I haven't replied within</span>
+      <select className="rounded border border-slate-200 px-1.5 py-1" value={value} onChange={(e) => post("/api/operator", { action: "setTarget", minutes: Number(e.target.value) })}>
+        {[2, 5, 10, 15, 30, 60].map((m) => (
+          <option key={m} value={m}>
+            {m} minutes
+          </option>
+        ))}
+      </select>
+      <span className="text-slate-400">Your center's own target.</span>
     </div>
   );
 }
@@ -213,17 +231,17 @@ function ApprovalCard({ item, post, now }: { item: InboxItem; post: Post; now: n
   );
 }
 
-function ItemCard(props: { item: InboxItem; post: Post; now: number }) {
+function ItemCard(props: { item: InboxItem; post: Post; now: number; target: number }) {
   return props.item.kind === "approval" ? <ApprovalCard {...props} /> : <ReplyCard {...props} />;
 }
 
-function ReplyCard({ item, post, now }: { item: InboxItem; post: Post; now: number }) {
+function ReplyCard({ item, post, now, target }: { item: InboxItem; post: Post; now: number; target: number }) {
   const [reply, setReply] = useState(suggested(item));
   const [teach, setTeach] = useState(item.kind === "gap");
   const [topic, setTopic] = useState<TopicId>(item.topic === "other" ? "events" : item.topic);
   const [busy, setBusy] = useState(false);
   const mins = (now - new Date(item.createdAt).getTime()) / 60000;
-  const late = item.kind === "urgent" && mins > URGENT_TARGET_MIN;
+  const late = item.kind === "urgent" && mins > target;
 
   return (
     <div className={`card p-3 ${item.kind === "urgent" ? "border-rose-200" : ""}`}>
@@ -237,7 +255,7 @@ function ReplyCard({ item, post, now }: { item: InboxItem; post: Post; now: numb
         </div>
         <div className={`shrink-0 rounded-md px-2 py-1 text-xs font-mono ${item.kind === "urgent" ? (late ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-700") : "bg-slate-100 text-slate-600"}`}>
           ⏱ {ago(item.createdAt, now)}
-          {item.kind === "urgent" && <div className="text-[10px] font-sans opacity-80">target {URGENT_TARGET_MIN} min</div>}
+          {item.kind === "urgent" && <div className="text-[10px] font-sans opacity-80">your target {target} min</div>}
         </div>
       </div>
       {item.kind === "draft" && <div className="mt-2 text-[11px] text-amber-700">AI draft from {item.sources?.map((s) => s.source).join(", ")}. Edit if needed, then approve.</div>}
