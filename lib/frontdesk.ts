@@ -94,7 +94,10 @@ export async function handleQuestion(s: State, question: string): Promise<Messag
   if ((PICKUP_OTHER.test(question) || namesOnList) && /pick|get(ting)? (her|him|mia)|grab(bing)? (her|him|mia)|collect/i.test(question)) return pickupCheck(c);
 
   // 3. Understand the question: data fast path first, model only if needed.
-  const r = await classify(question, s.knowledge);
+  // Situations and person-only topics are already known from rules: no model round trip needed.
+  const known: TopicId | null =
+    rule?.topic === "medication" || rule?.topic === "incident" ? rule.topic : RUNNING_LATE.test(question) ? "late_pickup" : NOT_COMING.test(question) ? "absence" : null;
+  const r = known ? knownTopic(known, s.knowledge) : await classify(question, s.knowledge);
   if (r.topic === "off_topic") {
     const m = ai(s, { text: "I'm only the front desk for Sunnybrook, so I stick to questions about the center: hours, meals, events, tuition, pickups and policies.", status: "refused", question });
     log(c, "other", "refused", r.path);
@@ -209,6 +212,18 @@ function pickupCheck(c: Ctx): Message {
   });
   log(c, "pickup_auth", "handed_off", "rule", p ? [p.id] : []);
   return m;
+}
+
+function knownTopic(topic: TopicId, knowledge: Entry[]) {
+  const e = knowledge.find((k) => k.topic === topic);
+  return {
+    topic,
+    answerable: !!e,
+    answer: "",
+    sourceIds: e ? [e.id] : [],
+    path: "rule" as Path,
+    card: e ? cardFor(e) : undefined,
+  };
 }
 
 function gap(c: Ctx, path: Path, topic: TopicId = "other"): Message {

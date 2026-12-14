@@ -172,12 +172,29 @@ PARENT QUESTION
 ${question}`;
 }
 
+// Fast models "think" before answering by default, which costs seconds. This task is classification
+// plus a short grounded answer, so thinking is turned off. If a model rejects the setting, we drop it once.
+let thinkingOff = true;
+
 async function gemini(question: string, knowledge: Entry[]): Promise<Classified> {
+  try {
+    return await geminiCall(question, knowledge);
+  } catch (err) {
+    if (thinkingOff && /thinking/i.test(String(err))) {
+      thinkingOff = false;
+      return await geminiCall(question, knowledge);
+    }
+    throw err;
+  }
+}
+
+async function geminiCall(question: string, knowledge: Entry[]): Promise<Classified> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
   const body = {
     contents: [{ role: "user", parts: [{ text: buildPrompt(question, knowledge) }] }],
     generationConfig: {
       temperature: 0,
+      ...(thinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       responseMimeType: "application/json",
       responseSchema: {
         type: "OBJECT",
@@ -192,7 +209,7 @@ async function gemini(question: string, knowledge: Entry[]): Promise<Classified>
     },
   };
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 12000);
+  const timer = setTimeout(() => ctrl.abort(), 8000); // parents shouldn't wait; the data matcher takes over
   try {
     const res = await fetch(url, {
       method: "POST",
