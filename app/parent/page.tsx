@@ -1,0 +1,284 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { clock, shortDate, useFrontDesk } from "@/lib/client";
+import { CENTER, FAMILY } from "@/lib/seed";
+import type { Message } from "@/lib/types";
+
+const SUGGESTIONS = [
+  "Are you open on Veterans Day?",
+  "What is the tuition for infants?",
+  "Mia has a fever, can she come in today?",
+  "I forgot to pack lunch. What's lunch today?",
+  "How can I schedule a tour?",
+  "Running late, I'll be there around 6:20",
+  "Mia's not coming in today",
+  "When is the petting zoo and do I need a permission slip?",
+  "Can a teacher give her Tylenol?",
+  "Are you open Christmas Eve?",
+];
+
+const STATUS: Record<string, { text: string; cls: string }> = {
+  answered: { text: "Answered from the center's own info", cls: "text-emerald-700" },
+  pending_review: { text: `Waiting for ${CENTER.director} to confirm`, cls: "text-amber-700" },
+  urgent: { text: `${CENTER.director} alerted, urgent`, cls: "text-rose-700" },
+  escalated: { text: `Sent to ${CENTER.director}`, cls: "text-amber-700" },
+  gap: { text: "Not in the center's info. Sent to the front desk", cls: "text-slate-600" },
+  redirect: { text: "Pointed you to the right place", cls: "text-slate-600" },
+  notified: { text: "Classroom notified", cls: "text-emerald-700" },
+};
+
+export default function ParentPage() {
+  const { state, post } = useFrontDesk(2500);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const scroller = useRef<HTMLElement>(null);
+  const count = state?.messages.length ?? 0;
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [count, sending]);
+
+  async function ask(q: string) {
+    if (!q.trim() || sending) return;
+    setText("");
+    setSending(true);
+    try {
+      await post("/api/ask", { question: q });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto flex h-[100dvh] max-w-md flex-col bg-white sm:border-x sm:border-slate-200">
+      <header className="flex items-center gap-3 bg-brand-600 px-4 py-3 text-white">
+        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-lg">☀️</div>
+        <div className="flex-1">
+          <div className="text-sm font-semibold leading-tight">{CENTER.name}</div>
+          <div className="text-xs text-white/80">Front desk · usually instant, staff for anything sensitive</div>
+        </div>
+      </header>
+      <div className="border-b border-slate-100 bg-brand-50 px-4 py-1.5 text-[11px] text-brand-900">
+        Signed in as {FAMILY.parent}, parent of {FAMILY.child} · {FAMILY.classroom}. Fictional demo center.
+      </div>
+
+      <main ref={scroller} className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
+        {state?.messages.map((m) => <Bubble key={m.id} m={m} post={post} />)}
+        {sending && (
+          <div className="flex">
+            <div className="rounded-2xl rounded-bl-sm bg-slate-100 px-4 py-2 text-sm text-slate-500">Checking the center's handbook and calendar…</div>
+          </div>
+        )}
+      </main>
+
+      <div className="border-t border-slate-100 bg-white">
+        <div className="flex gap-2 overflow-x-auto px-3 pt-2 pb-1 [scrollbar-width:none]">
+          {SUGGESTIONS.map((s) => (
+            <button key={s} className="chip shrink-0 !py-1 text-xs" onClick={() => ask(s)} disabled={sending}>
+              {s}
+            </button>
+          ))}
+        </div>
+        <form
+          className="flex items-center gap-2 p-3 pt-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            ask(text);
+          }}
+        >
+          <input
+            className="flex-1 rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-[16px] outline-none focus:border-brand-500 focus:bg-white"
+            placeholder="Ask the front desk…"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <Mic onText={(t) => setText(t)} />
+          <button className="btn rounded-full px-4" disabled={sending || !text.trim()}>
+            Send
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function Bubble({ m, post }: { m: Message; post: (u: string, b: unknown) => Promise<unknown> }) {
+  if (m.role === "parent")
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-brand-600 px-4 py-2 text-sm text-white whitespace-pre-line">{m.text}</div>
+      </div>
+    );
+
+  const staff = m.role === "staff";
+  const st = m.status ? STATUS[m.status] : null;
+  return (
+    <div className="flex flex-col items-start">
+      <div className="mb-1 ml-1 text-[11px] text-slate-500">
+        {staff ? (
+          <span className="font-medium text-brand-700">
+            {CENTER.director}, {CENTER.directorTitle} <span className="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-800">a person</span>
+          </span>
+        ) : (
+          "Front desk (AI)"
+        )}{" "}
+        · {clock(m.at)}
+      </div>
+      <div className={`max-w-[90%] rounded-2xl rounded-bl-sm px-4 py-2.5 text-sm whitespace-pre-line ${staff ? "border border-brand-100 bg-brand-50" : "bg-slate-100"}`}>
+        {m.text}
+        {!!m.sources?.length && (
+          <div className="mt-2 flex flex-wrap gap-1.5 border-t border-slate-200 pt-2">
+            {m.sources.map((s) => (
+              <span key={s.id} className="rounded-md bg-white px-2 py-0.5 text-[11px] text-slate-600 ring-1 ring-slate-200">
+                📄 {s.source} · updated {shortDate(s.updatedAt)}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      {st && <div className={`ml-1 mt-1 text-[11px] ${st.cls}`}>● {st.text}</div>}
+      {m.flow && !m.flowDone && <Flow m={m} post={post} />}
+    </div>
+  );
+}
+
+function Flow({ m, post }: { m: Message; post: (u: string, b: unknown) => Promise<unknown> }) {
+  const send = (input: unknown) => post("/api/flow", { messageId: m.id, input });
+
+  if (m.flow === "late") {
+    const opts = [
+      ["6:05 PM", 18 * 60 + 5],
+      ["6:15 PM", 18 * 60 + 15],
+      ["6:25 PM", 18 * 60 + 25],
+      ["6:40 PM", 18 * 60 + 40],
+    ] as const;
+    return (
+      <div className="card mt-2 w-[90%] p-3">
+        <div className="mb-2 text-xs font-medium text-slate-700">When do you think you'll arrive? I'll tell {FAMILY.teacher}.</div>
+        <div className="flex flex-wrap gap-2">
+          {opts.map(([l, v]) => (
+            <button key={l} className="chip" onClick={() => send({ type: "late", eta: v })}>
+              {l}
+            </button>
+          ))}
+          <LateOther onPick={(v) => send({ type: "late", eta: v })} />
+        </div>
+      </div>
+    );
+  }
+
+  if (m.flow === "absence") {
+    return (
+      <div className="card mt-2 w-[90%] p-3">
+        <div className="mb-2 text-xs font-medium text-slate-700">What should I tell {FAMILY.teacher}?</div>
+        <div className="flex flex-wrap gap-2">
+          <button className="chip" onClick={() => send({ type: "absence", reason: "out" })}>Out today, not sick</button>
+          <button className="chip" onClick={() => send({ type: "absence", reason: "sick" })}>Out sick</button>
+          <button className="chip" onClick={() => send({ type: "absence", reason: "late_arrival" })}>Coming in late</button>
+        </div>
+      </div>
+    );
+  }
+
+  return <HealthForm onSubmit={send} />;
+}
+
+function LateOther({ onPick }: { onPick: (min: number) => void }) {
+  const [v, setV] = useState("");
+  return (
+    <span className="inline-flex items-center gap-1">
+      <input type="time" className="rounded-lg border border-slate-200 px-2 py-1 text-sm" value={v} onChange={(e) => setV(e.target.value)} />
+      <button
+        className="btn !px-2 !py-1"
+        disabled={!v}
+        onClick={() => {
+          const [h, mm] = v.split(":").map(Number);
+          onPick(h * 60 + mm);
+        }}
+      >
+        OK
+      </button>
+    </span>
+  );
+}
+
+const SYMPTOMS = ["Fever", "Vomiting", "Diarrhea", "Rash", "Cough or cold", "Pink eye", "Other"];
+
+function HealthForm({ onSubmit }: { onSubmit: (input: unknown) => void }) {
+  const [where, setWhere] = useState<"home" | "center" | null>(null);
+  const [sym, setSym] = useState<string[]>([]);
+  const [temp, setTemp] = useState("");
+  const [since, setSince] = useState("");
+  const toggle = (s: string) => setSym((x) => (x.includes(s) ? x.filter((y) => y !== s) : [...x, s]));
+  return (
+    <div className="card mt-2 w-[92%] space-y-3 p-3 text-xs">
+      <div className="font-medium text-slate-700">A few details for {CENTER.director} (optional, but it speeds things up)</div>
+      <div>
+        <div className="mb-1 text-slate-500">Where is {FAMILY.child} now?</div>
+        <div className="flex gap-2">
+          <button className={`chip ${where === "home" ? "chip-on" : ""}`} onClick={() => setWhere("home")}>At home</button>
+          <button className={`chip ${where === "center" ? "chip-on" : ""}`} onClick={() => setWhere("center")}>At the center</button>
+        </div>
+      </div>
+      <div>
+        <div className="mb-1 text-slate-500">Symptoms</div>
+        <div className="flex flex-wrap gap-1.5">
+          {SYMPTOMS.map((s) => (
+            <button key={s} className={`chip !py-1 ${sym.includes(s) ? "chip-on" : ""}`} onClick={() => toggle(s)}>
+              {s}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="text-slate-500">Temp (F)</label>
+        <input inputMode="decimal" className="w-20 rounded-lg border border-slate-200 px-2 py-1 text-[16px]" placeholder="101.2" value={temp} onChange={(e) => setTemp(e.target.value)} />
+        <label className="text-slate-500">Started</label>
+        <select className="rounded-lg border border-slate-200 px-2 py-1 text-[14px]" value={since} onChange={(e) => setSince(e.target.value)}>
+          <option value="">choose</option>
+          <option value="this morning">this morning</option>
+          <option value="last night">last night</option>
+          <option value="yesterday or earlier">yesterday or earlier</option>
+        </select>
+      </div>
+      <button className="btn w-full" disabled={!where} onClick={() => onSubmit({ type: "health", where, symptoms: sym, temp: temp.trim() || undefined, since: since || undefined })}>
+        Send to {CENTER.director}
+      </button>
+    </div>
+  );
+}
+
+// Voice input via the browser's built-in speech recognition (Chrome, Safari). Hidden where unsupported.
+function Mic({ onText }: { onText: (t: string) => void }) {
+  const [ok, setOk] = useState(false);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const w = window as unknown as Record<string, unknown>;
+    setOk(!!(w.SpeechRecognition || w.webkitSpeechRecognition));
+  }, []);
+  if (!ok) return null;
+  return (
+    <button
+      type="button"
+      aria-label="Speak your question"
+      className={`flex h-10 w-10 items-center justify-center rounded-full border ${on ? "border-rose-300 bg-rose-50" : "border-slate-200"}`}
+      onClick={() => {
+        const w = window as unknown as Record<string, new () => {
+          lang: string; interimResults: boolean; start: () => void;
+          onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void;
+        }>;
+        const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+        const r = new SR();
+        r.lang = "en-US";
+        r.interimResults = true;
+        r.onresult = (e) => onText(Array.from(e.results).map((x) => x[0].transcript).join(""));
+        r.onend = () => setOn(false);
+        setOn(true);
+        r.start();
+      }}
+    >
+      🎤
+    </button>
+  );
+}

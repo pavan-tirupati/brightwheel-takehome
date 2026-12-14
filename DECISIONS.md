@@ -1,0 +1,40 @@
+# Decision log
+
+Format: the call, the alternative rejected, why. "Pavan override" marks where Pavan overruled the AI's suggestion.
+
+## Product
+
+| # | Call | Rejected | Why |
+|---|------|----------|-----|
+| P1 | Parent is the primary user; operator is the primary customer (buyer). | Operator-first | Pavan's belief: value to the end user cascades to the rest of the ecosystem. |
+| P2 | Focus = Depth. A grounded engine answers anything in the center's data; a few situations get special handling. | Breadth; Tier 1 (urgent) intents leading | The AI can't decide urgent cases, staff must. Depth shows judgment on where AI stops. |
+| P3 | Pitch: "One front desk for every question, with special care where a wrong or slow answer hurts." | A narrow set of intents only | **Pavan override**: pushed for one multi-scenario solution rather than the AI's narrower framing. |
+| P4 | Lens: learn-once questions (policy, tuition, tours) vs recurring situations (sick today, late today, not coming today). Recurring situations need policy plus today's data or a notify action. | Treat every question the same | From Pavan's pushback that late pickup is learn-once; refined with desk research. |
+| P5 | Scenarios come from the assignment's own examples plus desk research, not from Pavan's personal story. | Lead with Pavan's pickup story | **Pavan's call**: his case was rare; research-backed scenarios are more defensible. |
+| P6 | Trust dial per topic: Auto-answer / Draft for my approval / Always a person. Health, medication, incidents and safety are locked out of Auto. | One global on/off; AI-decided confidence thresholds | Autonomy is earned topic by topic, and the operator stays in control. Locking health makes tenet 3 a product rule, not a promise. |
+| P7 | Health: the AI quotes the center's policy, collects details, opens an urgent ticket with a timer. It never says yes or no. | AI answers "can she come in" | Tenet 3. Policies vary by center and parents contest calls. |
+| P8 | Running late and not coming today: answer plus notify the classroom. | Answer only | The value of a recurring situation is the action, not the policy text. |
+| P9 | Child-specific records (naps, balance) point to the Daily Feed and Billing. | Answer from records | Tenet 6. Those screens already show the live truth; the front desk stays center-wide. |
+| P10 | "I don't know" creates a gap; the operator answers once and can save it as knowledge. | Let the model guess; generic fallback text | Tenet 4 and 5: the center's words, and every gap teaches the system. |
+| P11 | Success metric: questions resolved with no follow-up call or message on the same topic within a day. Guardrail: every health or urgent question reaches staff, plus staff response time. | Thumbs up/down as the main metric; "flagged wrong answers" guardrail | Behavioral beats sparse, biased ratings. Pavan rejected flagged-wrong-answers: it needs an explicit action, which is rare. |
+| P12 | Not built (roadmap): acting with pre-approval (absence/pickup changes in records), proactive outreach, snow-closure broadcast, tour booking into a calendar, prospective-parent leads. | Building more surface | Timebox. Show vision in the write-up instead. |
+
+## Technical (plain English, for the CTO deep dive)
+
+| # | Call | Rejected | Why |
+|---|------|----------|-----|
+| T1 | Put the center's whole knowledge base (about 20 short entries) in every prompt and require the model to cite entry ids. The server throws away any answer that cites nothing or cites an id that doesn't exist. | Vector search RAG (chunk, embed, retrieve) | At this size it all fits; fewer moving parts, nothing to mis-retrieve. Citations make every answer checkable. At scale (a 56-page handbook, thousands of centers) add retrieval in front. |
+| T2 | Deterministic keyword rules run before the model for health, safety, injuries and medication. | Trust the model's classification alone | A model miss on "fever" can never send a health question down the auto path. Belt and suspenders. |
+| T3 | Model: Google Gemini on the free tier (AI Studio key), temperature 0, JSON output with a fixed schema. Model name is a setting (GEMINI_MODEL). | Paid Claude/OpenAI; open models on Groq | Assignment asks for a free-tier model; Gemini's free tier supports structured JSON output. Temperature 0 means the same question gets the same answer. Note: free-tier inputs may be used by Google to improve products, which is fine for a fictional center but not for real families. Production would use a paid, no-training tier. |
+| T4 | If the model is unavailable or rate limited, an offline matcher answers by quoting the best matching source lines. | Show an error | The demo never breaks. The fallback can only quote, so it cannot make anything up. The log shows which engine answered. |
+| T5 | Money and time math (late fee) is code, using numbers the operator edits. The model never computes a fee. | Let the model calculate | "The model decides what you're asking; the center's data decides what we say." |
+| T6 | Shared store: Upstash Redis (free tier, added through the Vercel Marketplace), one JSON document, read by both views. | Browser storage; a full database | Browser storage can't show an operator edit on a parent's phone. Trade-off: two writes at the same instant can overwrite each other (last write wins). Fine for a demo; a real build uses per-record writes. |
+| T7 | Both screens poll every 2.5 seconds. | WebSockets / push | Works on serverless hosting with no extra service. Real build: push notifications. |
+| T8 | The trust dial is enforced on the server, and locked topics are rejected there too. | Enforce in the UI only | A UI-only lock is not a lock. |
+| T9 | One demo family, no login, a Reset button. | Auth and multiple families | Out of scope for a prototype; noted as a known limit. |
+| T10 | Next.js on Vercel, API key only on the server. | Client-side model calls | Keeps the key secret; one deploy for UI and API. |
+
+## Open for Pavan to decide
+- Fever: add an "earliest return" helper (for example, "if the fever broke at 3 PM today, the earliest return under this policy is Thursday 3 PM")? Research suggests it is what parents really ask. Currently not built: the AI only quotes the policy line next to the parent's reading.
+- Someone else picking up: Auto if the person is already on the authorized list? Currently "Always a person".
+- Urgent response target shows 5 minutes. This is a placeholder setting, not a benchmark. Pick the number you want to defend, or make it operator-editable.

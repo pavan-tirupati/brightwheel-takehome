@@ -1,0 +1,111 @@
+export type TopicId =
+  | "hours_holidays"
+  | "meals"
+  | "events"
+  | "tours"
+  | "late_pickup"
+  | "absence"
+  | "tuition"
+  | "enrollment"
+  | "pickup_auth"
+  | "health"
+  | "medication"
+  | "incident"
+  | "safety"
+  | "other";
+
+export type Mode = "auto" | "draft" | "human";
+
+export interface Topic {
+  id: TopicId;
+  label: string;
+  hint: string;
+  /** Locked topics cannot be set to Auto: health and safety always reach a person. */
+  locked?: boolean;
+}
+
+export interface Entry {
+  id: string;
+  topic: TopicId;
+  title: string;
+  body: string;
+  source: string; // e.g. "Handbook 5.3", "2026-27 calendar"
+  updatedAt: string; // ISO
+  updatedBy: string;
+  fields?: Record<string, number>; // structured numbers the policy logic uses
+}
+
+export interface SourceRef {
+  id: string;
+  title: string;
+  source: string;
+  updatedAt: string;
+}
+
+export type MsgRole = "parent" | "ai" | "staff" | "system";
+
+export interface Message {
+  id: string;
+  role: MsgRole;
+  text: string;
+  at: string;
+  sources?: SourceRef[];
+  /** What happened to this question; drives the status line under an AI message. */
+  status?: "answered" | "pending_review" | "escalated" | "urgent" | "gap" | "redirect" | "notified";
+  /** A guided follow-up the parent can complete inline. */
+  flow?: "health" | "late" | "absence";
+  flowDone?: boolean;
+  itemId?: string;
+}
+
+export type ItemKind = "urgent" | "draft" | "gap" | "handoff";
+
+export interface InboxItem {
+  id: string;
+  kind: ItemKind;
+  topic: TopicId;
+  question: string;
+  details?: string;
+  draft?: string;
+  sources?: SourceRef[];
+  createdAt: string;
+  resolvedAt?: string;
+  resolution?: string;
+  taught?: boolean;
+}
+
+export type Outcome =
+  | "auto_answered"
+  | "drafted"
+  | "escalated_urgent"
+  | "handed_off"
+  | "gap"
+  | "redirected"
+  | "classroom_notified";
+
+export interface LogEntry {
+  id: string;
+  at: string;
+  question: string;
+  topic: TopicId;
+  outcome: Outcome;
+  engine: "gemini" | "offline" | "rule";
+  sourceIds: string[];
+}
+
+export interface ClassroomNote {
+  id: string;
+  at: string;
+  classroom: string;
+  text: string;
+}
+
+export interface State {
+  version: number;
+  knowledge: Entry[];
+  modes: Record<TopicId, Mode>;
+  messages: Message[];
+  items: InboxItem[];
+  log: LogEntry[];
+  classroom: ClassroomNote[];
+}
