@@ -42,6 +42,18 @@ async function kvSet(k: string, v: string, ttl?: number): Promise<void> {
   else mem().set(k, v);
 }
 
+// Compare-and-set: write only if the stored value is still what we merged against; otherwise retry.
+const CAS = "local c = redis.call('GET', KEYS[1]) or '' if c == ARGV[1] then if ARGV[3] == '0' then redis.call('SET', KEYS[1], ARGV[2]) else redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3])) end return 1 end return 0";
+async function update(k: string, build: (currentRaw: string | null) => string, ttl = 0): Promise<void> {
+  for (let i = 0; i < 8; i++) {
+    const raw = await kvGet(k);
+    const next = build(raw);
+    if (storeKind !== "redis") return void mem().set(k, next);
+    if ((await redis(["EVAL", CAS, 1, k, raw ?? "", next, String(ttl)])) === 1) return;
+  }
+  throw new Error("store busy, try again");
+}
+
 export async function currentSid(): Promise<string> {
   try {
     const v = (await cookies()).get("fd_sid")?.value;
@@ -64,7 +76,7 @@ async function readCenter(): Promise<Center> {
 }
 
 // What each loaded state looked like when read, so a save only overwrites what this request changed.
-type Snap = { sid: string; fields: Record<string, string>; ids: Record<string, Map<string, string>> };
+type Snap = { sid: string; fields: Record<string, string>; ids: Record<string, Map<string, string>>; chat: Map<string, string> };
 const snaps = new WeakMap<State, Snap>();
 const SCALAR = ["knowledge", "modes", "pickupList", "urgentTargetMin"] as const;
 const LISTS = ["items", "log", "classroom"] as const;
@@ -78,7 +90,7 @@ export async function getState(sid?: string): Promise<State> {
   for (const f of SCALAR) fields[f] = JSON.stringify(c[f] ?? null);
   const ids: Record<string, Map<string, string>> = {};
   for (const f of LISTS) ids[f] = new Map((c[f] as { id: string }[]).map((e) => [e.id, JSON.stringify(e)]));
-  snaps.set(s, { sid: id, fields, ids });
+  snaps.set(s, { sid: id, fields, ids, chat: new Map(messages.map((m) => [m.id, JSON.stringify(m)])) });
   return s;
 }
 
@@ -86,20 +98,34 @@ export async function saveState(s: State): Promise<void> {
   const snap = snaps.get(s);
   const sid = snap?.sid ?? (await currentSid());
   for (const it of s.items) if (!it.sid) it.sid = sid;
-  const cur = await readCenter();
-  const next = { ...cur } as Center & Record<string, unknown>;
-  for (const f of SCALAR) if (!snap || JSON.stringify(s[f] ?? null) !== snap.fields[f]) (next as Record<string, unknown>)[f] = s[f];
-  for (const f of LISTS) {
-    const mine = s[f] as { id: string }[];
-    const before = snap?.ids[f] ?? new Map();
+  const merge = <T extends { id: string }>(cur: T[], mine: T[], before: Map<string, string>): T[] => {
     const changed = new Map(mine.filter((e) => before.get(e.id) !== JSON.stringify(e)).map((e) => [e.id, e]));
     const added = mine.filter((e) => !before.has(e.id));
-    const others = (cur[f] as { id: string }[]).map((e) => changed.get(e.id) ?? e).filter((e) => !added.some((a) => a.id === e.id));
-    (next as Record<string, unknown>)[f] = [...added, ...others].slice(0, f === "log" ? 300 : 200);
-  }
-  next.version = Math.max(cur.version, s.version) + 1;
-  s.version = next.version;
-  await Promise.all([kvSet(CENTER_KEY, JSON.stringify(next)), kvSet(chatKey(sid), JSON.stringify(s.messages), CHAT_TTL)]);
+    const addedIds = new Set(added.map((e) => e.id));
+    return [...added, ...cur.map((e) => changed.get(e.id) ?? e).filter((e) => !addedIds.has(e.id))];
+  };
+  let version = 0;
+  await update(CENTER_KEY, (raw) => {
+    const cur = raw ? (JSON.parse(raw) as Center) : seedCenter();
+    const next = { ...cur } as Center;
+    for (const f of SCALAR) if (!snap || JSON.stringify(s[f] ?? null) !== snap.fields[f]) (next as Record<string, unknown>)[f] = s[f];
+    for (const f of LISTS) {
+      const merged = merge(cur[f] as { id: string }[], s[f] as { id: string }[], snap?.ids[f] ?? new Map());
+      (next as Record<string, unknown>)[f] = merged.slice(0, f === "log" ? 300 : 200);
+    }
+    next.version = version = Math.max(cur.version, s.version) + 1;
+    return JSON.stringify(next);
+  });
+  s.version = version;
+  await update(
+    chatKey(sid),
+    (raw) => {
+      const cur: Message[] = raw ? JSON.parse(raw) : seedState().messages;
+      const merged = merge(cur, s.messages, snap?.chat ?? new Map());
+      return JSON.stringify(merged.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)));
+    },
+    CHAT_TTL,
+  );
 }
 
 /** Read, change, write. `sid` picks whose chat to use (the director's reply goes to that parent's chat). */
