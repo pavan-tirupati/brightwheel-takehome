@@ -21,7 +21,8 @@ export default function Home() {
             <p className="text-sm text-slate-600">Meet Cubby: one front desk for every parent question, with special care where a wrong or slow answer hurts.</p>
           </div>
           <div className="flex gap-2">
-            <Link className="btn" href="/parent">Parent view (phone)</Link>
+            <Link className="btn" href="/app">Parent app (phone)</Link>
+            <Link className="btn-ghost" href="/parent">Cubby only</Link>
             <Link className="btn-ghost" href="/operator">Operator view</Link>
             <Link className="btn-ghost" href="/evals">Evals</Link>
           </div>
@@ -30,7 +31,7 @@ export default function Home() {
         <div className="grid gap-4 lg:grid-cols-[420px_1fr]">
           <div className="hidden lg:block">
             <div className="mx-auto h-[780px] w-[410px] overflow-hidden rounded-[2.2rem] border-[10px] border-slate-900 bg-white shadow-xl">
-              <iframe src="/parent" className="h-full w-full" title="Parent view" />
+              <iframe src="/app" className="h-full w-full" title="Parent app with Cubby" />
             </div>
           </div>
           <div className="space-y-4">

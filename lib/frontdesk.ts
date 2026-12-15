@@ -176,7 +176,9 @@ export async function handleQuestion(s: State, rawQuestion: string): Promise<Mes
 
   // Auto-answer, plus situational follow-ups for "happening today" questions.
   const flow = topic === "late_pickup" && RUNNING_LATE.test(question) ? "late" : topic === "absence" && NOT_COMING.test(question) ? "absence" : undefined;
-  const m = ai(s, { text: r.answer, card: r.card, sources, status: "answered", flow, question });
+  // Running late: lead with the one next step and show the exact fee per arrival time; the policy rules sit behind a toggle.
+  const lateLead = flow === "late" ? `No problem. Tap when you'll get here and I'll tell ${FAMILY.teacher}. Each time shows its exact fee.` : "";
+  const m = ai(s, { text: lateLead || r.answer, card: r.card, cardCollapsed: flow === "late" || undefined, sources, status: "answered", flow, question });
   m.logId = log(c, topic, "auto_answered", r.path, r.sourceIds);
   return m;
 }

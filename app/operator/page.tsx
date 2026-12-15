@@ -29,7 +29,7 @@ export default function OperatorPage() {
         <div className="flex items-center gap-3 px-4 py-3">
           <div className="bw-gradient flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white">SB</div>
           <div className="flex-1">
-            <div className="text-sm font-semibold">Front desk control center</div>
+            <div className="text-sm font-semibold">Cubby front desk</div>
             <div className="text-xs text-slate-500">
               {CENTER.name} · signed in as {CENTER.director}, {CENTER.directorTitle}
             </div>
@@ -97,7 +97,12 @@ function Inbox({ state, post }: { state: State; post: Post }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       <div className="space-y-6">
-        <TargetSetting value={target} post={post} />
+        {/* "What needs me now" first: empty queues are hidden, so a busy director reads only what has work in it. */}
+        {urgent.length + drafts.length + rest.length === 0 && (
+          <div className="rounded-xl bg-white px-4 py-5 text-sm text-slate-600 ring-1 ring-slate-100">
+            <b className="text-slate-800">All caught up.</b> Cubby is answering parents. Urgent health and safety questions, approvals, and anything new will appear here first.
+          </div>
+        )}
         <Section title="Urgent: a person needs to respond" tone="rose" empty="Nothing urgent. Health, injury and safety questions land here with a timer." items={urgent}>
           {(i) => <ItemCard key={i.id} item={i} post={post} now={now} target={target} />}
         </Section>
@@ -107,6 +112,7 @@ function Inbox({ state, post }: { state: State; post: Post }) {
         <Section title="Gaps and handoffs: answer once, teach the front desk" tone="slate" empty="No gaps. Questions the center's info doesn't cover land here." items={rest}>
           {(i) => <ItemCard key={i.id} item={i} post={post} now={now} target={target} />}
         </Section>
+        <TargetSetting value={target} post={post} />
         {done.length > 0 && (
           <div>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Recently resolved</h3>
@@ -178,14 +184,15 @@ function PickupList({ state }: { state: State }) {
 
 function Section({ title, tone, empty, items, children }: { title: string; tone: "rose" | "amber" | "slate"; empty: string; items: InboxItem[]; children: (i: InboxItem) => React.ReactNode }) {
   const dot = { rose: "bg-rose-500", amber: "bg-amber-500", slate: "bg-slate-400" }[tone];
+  if (items.length === 0) return null;
   return (
-    <section>
+    <section title={empty}>
       <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
         <span className={`h-2 w-2 rounded-full ${dot}`} />
         {title}
         <span className="text-slate-400">({items.length})</span>
       </h2>
-      {items.length === 0 ? <div className="rounded-lg border border-dashed border-slate-200 px-3 py-3 text-xs text-slate-400">{empty}</div> : <div className="space-y-3">{items.map(children)}</div>}
+      <div className="space-y-3">{items.map(children)}</div>
     </section>
   );
 }
