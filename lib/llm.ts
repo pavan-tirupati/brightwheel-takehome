@@ -88,7 +88,7 @@ const TOPIC_WORDS: Partial<Record<TopicId, string[]>> = {
   enrollment: ["withdraw", "part time", "part-time", "schedule change", "notice"],
 };
 
-const STOP = new Set(["the", "and", "are", "you", "for", "what", "can", "how", "does", "your", "with", "this", "that", "will", "have", "she", "her", "his", "him", "mia", "there", "when", "about", "any", "from", "today", "need", "much", "time", "is", "do", "day", "days", "week"]);
+const STOP = new Set(["the", "and", "are", "you", "for", "what", "can", "how", "does", "your", "with", "this", "that", "will", "have", "she", "her", "his", "him", "mia", "there", "when", "about", "any", "from", "today", "need", "much", "time", "is", "do", "day", "days", "week", "bring", "tell", "get", "give", "take", "make", "know", "want", "let", "like", "come"]);
 
 function words(s: string): string[] {
   // Lowercase, drop punctuation, crude plural stemming ("tours" -> "tour").
@@ -105,7 +105,7 @@ export interface Match {
   topicScore: number;
   poolSize: number;
   runnerUp: number;
-  hits: { e: Entry; lines: string[]; score: number }[];
+  hits: { e: Entry; lines: string[]; score: number; taughtMatch?: boolean }[];
 }
 
 // A question word matches an entry word if equal, or if one starts the other (5+ letters: "withdraw" ~ "withdrawal").
@@ -145,7 +145,9 @@ export function dataMatch(question: string, knowledge: Entry[], now = new Date()
   const m = dataMatchExact(question, knowledge, now);
   if (m.topic !== "other" || m.hits.length) return m;
   const fixed = fixTypos(question);
-  return fixed === question ? m : dataMatchExact(fixed, knowledge, now);
+  if (fixed === question) return m;
+  const m2 = dataMatchExact(fixed, knowledge, now);
+  return m2.hits.length ? m2 : m; // a typo fix only counts if it finds an answer
 }
 
 function dataMatchExact(question: string, knowledge: Entry[], now = new Date()): Match {
@@ -190,7 +192,9 @@ function dataMatchExact(question: string, knowledge: Entry[], now = new Date()):
           score = top + 1;
         }
       }
-      return { e, lines: chosen, score };
+      // A director-taught answer counts on one keyword only if that word is in the question it was taught for.
+      const taughtMatch = e.source.startsWith("Answered by") && overlap(e.title, qw) >= 1;
+      return { e, lines: chosen, score, taughtMatch };
     })
     .filter((h) => h.score > 0)
     .sort((a, b) => b.score - a.score);
@@ -199,7 +203,7 @@ function dataMatchExact(question: string, knowledge: Entry[], now = new Date()):
   if (topic === "other") {
     const h = hits[0];
     // A director-taught answer was written for this exact kind of question, so one clear keyword is enough.
-    const taught = h && h.e.source.startsWith("Answered by") && h.score >= 1 && (hits[1]?.score ?? 0) < h.score;
+    const taught = h && h.taughtMatch && (hits[1]?.score ?? 0) < h.score;
     if (h && (h.score >= 2 || taught)) return { topic: h.e.topic, topicScore: 0, poolSize: 1, runnerUp: hits[1]?.score ?? 0, hits: [h] };
     return { topic, topicScore, poolSize: 0, runnerUp: 0, hits: [] };
   }
@@ -311,7 +315,7 @@ async function geminiCall(question: string, knowledge: Entry[]): Promise<Classif
 
 function confidentEnough(m: Match): boolean {
   const best = m.hits[0]?.score ?? 0;
-  if (m.topicScore === 0) return best >= 2 || (best >= 1 && !!m.hits[0]?.e.source.startsWith("Answered by")); // operator-taught entries
+  if (m.topicScore === 0) return best >= 2 || (best >= 1 && !!m.hits[0]?.taughtMatch); // operator-taught entries
   // A single-word hit counts only when it clearly beats every other entry.
   return best >= 2 || (best >= 1 && (m.poolSize === 1 || m.runnerUp < best));
 }

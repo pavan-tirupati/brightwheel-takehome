@@ -101,6 +101,8 @@ export interface InboxItem {
   sid?: string;
   /** Demo tester number for that session, so the director can tell testers apart. */
   tester?: number;
+  /** About one child: reply goes only to that parent, never into center knowledge. */
+  childSpecific?: boolean;
 }
 
 export interface PickupPerson {

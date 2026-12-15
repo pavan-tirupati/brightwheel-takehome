@@ -31,6 +31,9 @@ const CHILD_RECORD = [
 ];
 const BILLING_RECORD = /\bmy (balance|bill|invoice|statement|account balance)\b|how much do i owe|did my (payment|autopay)/i;
 
+/** About one child (theirs), not the center: the director's reply stays private and is never taught as center knowledge. */
+export const CHILD_SPECIFIC = /\b(mia'?s?|my (kid|child|son|daughter|baby|toddler|little one)'?s?|our (kid|child|son|daughter|baby)'?s?)\b|\b(is|was|did|does|has|can|will) (she|he)\b|\b(her|his) (teacher|progress|day|nap|grades?|behavior|friends?|lunch|cubby|diaper|reading|learning)\b/i;
+
 // Another family by name ("is jake's mom picking up") or other children's details ("which kids have allergies").
 const OTHER_CHILD = /\b(?!mia\b|my\b|our\b)(\w+)'s (mom|dad|mother|father|parents?|family|nanny|address|phone)\b|\b(which|what|how many) (other )?(kids|children|students)\b|\b(kids|children) in (the |my |mia'?s )?(class|room|butterflies)/i;
 const FRUSTRATED = /useless|ridiculous|terrible|worst|frustrat|angry|upset|unacceptable|f\*+|fuck|shit|wtf|stupid|\bhate\b|pissed|furious|disappointed/i;

@@ -187,7 +187,7 @@ function Section({ title, tone, empty, items, children }: { title: string; tone:
   const dot = { rose: "bg-rose-500", amber: "bg-amber-500", slate: "bg-slate-400" }[tone];
   if (items.length === 0) return null;
   return (
-    <section title={empty}>
+    <section>
       <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
         <span className={`h-2 w-2 rounded-full ${dot}`} />
         {title}
@@ -246,7 +246,7 @@ function ItemCard(props: { item: InboxItem; post: Post; now: number; target: num
 
 function ReplyCard({ item, post, now, target }: { item: InboxItem; post: Post; now: number; target: number }) {
   const [reply, setReply] = useState(suggested(item));
-  const [teach, setTeach] = useState(item.kind === "gap");
+  const [teach, setTeach] = useState(item.kind === "gap" && !item.childSpecific);
   const [topic, setTopic] = useState<TopicId>(item.topic === "other" ? "events" : item.topic);
   const [busy, setBusy] = useState(false);
   const mins = (now - new Date(item.createdAt).getTime()) / 60000;
@@ -271,7 +271,10 @@ function ReplyCard({ item, post, now, target }: { item: InboxItem; post: Post; n
       {item.kind === "urgent" && item.topic === "health" && <div className="mt-2 text-[11px] text-slate-500">Suggested reply from your illness policy. You decide; edit before sending.</div>}
       <textarea className="mt-2 w-full rounded-lg border border-slate-200 p-2 text-sm" rows={3} placeholder="Type your answer to the parent…" value={reply} onChange={(e) => setReply(e.target.value)} />
       <div className="mt-2 flex flex-wrap items-center gap-3">
-        {item.kind !== "urgent" && (
+        {item.childSpecific && (
+          <span className="text-xs text-slate-500">🔒 About {FAMILY.child} only: your reply goes just to this parent and is never saved as center info.</span>
+        )}
+        {item.kind !== "urgent" && !item.childSpecific && (
           <label className="flex items-center gap-1.5 text-xs text-slate-600">
             <input type="checkbox" checked={teach} onChange={(e) => setTeach(e.target.checked)} />
             Teach the front desk (save as knowledge under
@@ -290,7 +293,7 @@ function ReplyCard({ item, post, now, target }: { item: InboxItem; post: Post; n
           disabled={!reply.trim() || busy}
           onClick={async () => {
             setBusy(true);
-            await post("/api/operator", { action: "resolve", itemId: item.id, reply, teach: item.kind !== "urgent" && teach, topic });
+            await post("/api/operator", { action: "resolve", itemId: item.id, reply, teach: item.kind !== "urgent" && !item.childSpecific && teach, topic });
           }}
         >
           {item.kind === "draft" ? "Approve and send" : teach && item.kind !== "urgent" ? "Send and teach" : "Send to parent"}

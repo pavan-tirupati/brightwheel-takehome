@@ -1,6 +1,6 @@
 import { classify, cardFor } from "./llm";
 import { earliestReturnFromWall, fmtWall, wallFromParts } from "./returnDate";
-import { CENTER_WORDS, NOT_COMING, RUNNING_LATE, normalize, ruleCheck } from "./rules";
+import { CENTER_WORDS, CHILD_SPECIFIC, NOT_COMING, RUNNING_LATE, normalize, ruleCheck } from "./rules";
 import { toCenterWall } from "./returnDate";
 import { CENTER, FAMILY, daysSince, freshness } from "./seed";
 import { uid } from "./store";
@@ -36,6 +36,7 @@ function ai(s: State, m: Omit<Message, "id" | "role" | "at">): Message {
 
 function addItem(s: State, it: Omit<InboxItem, "id" | "createdAt">): InboxItem {
   const item: InboxItem = { id: uid("it"), createdAt: now(), ...it };
+  if ((item.kind === "gap" || item.kind === "handoff") && CHILD_SPECIFIC.test(item.question)) item.childSpecific = true;
   s.items.unshift(item);
   return item;
 }
@@ -578,7 +579,8 @@ export function resolveItem(s: State, itemId: string, reply: string, teach: bool
   item.resolution = reply;
   const sources = item.kind === "draft" ? item.sources : undefined;
   s.messages.push({ id: uid("m"), role: "staff", text: reply, at: now(), sources });
-  if (teach) {
+  // Tenet 6: an answer about one child never becomes center-wide knowledge, whatever the request says.
+  if (teach && !item.childSpecific) {
     const topic = teachTopic ?? (item.topic === "other" ? "events" : item.topic);
     s.knowledge.push({
       id: uid("kb"),
