@@ -22,6 +22,7 @@ export default function CubbyChat({ onBack, inApp, firstQuestion }: { onBack?: (
   const { state, post } = useFrontDesk(2500);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
   const scroller = useRef<HTMLElement>(null);
   const count = state?.messages.length ?? 0;
 
@@ -43,10 +44,12 @@ export default function CubbyChat({ onBack, inApp, firstQuestion }: { onBack?: (
     if (!q.trim() || sending) return;
     setText("");
     setSending(true);
+    setPending(q.trim());
     try {
       await post("/api/ask", { question: q });
     } finally {
       setSending(false);
+      setPending(null);
     }
   }
 
@@ -76,6 +79,11 @@ export default function CubbyChat({ onBack, inApp, firstQuestion }: { onBack?: (
 
       <main ref={scroller} className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
         {state?.messages.map((m) => <Bubble key={m.id} m={m} post={post} />)}
+        {pending && (
+          <div className="flex justify-end">
+            <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-brand-600 px-4 py-2 text-sm text-white whitespace-pre-line">{pending}</div>
+          </div>
+        )}
         {sending && (
           <div className="flex">
             <div className="rounded-2xl rounded-bl-sm bg-slate-100 px-4 py-2 text-sm text-slate-500">Checking the center's handbook and calendar…</div>

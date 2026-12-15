@@ -1,7 +1,9 @@
+import { cookies } from "next/headers";
 import { seedState } from "./seed";
 import type { State } from "./types";
 
-// Shared store so the operator's edits show up on the parent's phone.
+// Store so the operator's edits show up in the parent view. One document per browser session,
+// so reviewers testing at the same time never see each other's questions.
 // Production: Upstash Redis (free tier, added through the Vercel Marketplace),
 // reached over its REST API with plain fetch, no SDK.
 // Local dev without Redis: an in-memory copy (works for one server process only).
@@ -11,9 +13,21 @@ import type { State } from "./types";
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-const KEY = "frontdesk:state:v1";
+const KEY = "frontdesk:state:v2";
+const TTL = 60 * 60 * 24 * 30; // a demo session lives 30 days
 
-const g = globalThis as unknown as { __fdState?: State };
+// One state document per browser session (cookie set in middleware.ts).
+async function key(): Promise<string> {
+  let sid = "shared";
+  try {
+    const v = (await cookies()).get("fd_sid")?.value;
+    if (v && /^[a-z0-9]{8,40}$/i.test(v)) sid = v;
+  } catch {}
+  return `${KEY}:${sid}`;
+}
+
+const g = globalThis as unknown as { __fdStates?: Map<string, State> };
+const mem = () => (g.__fdStates ??= new Map());
 
 async function redis(cmd: unknown[]): Promise<unknown> {
   const res = await fetch(URL_!, {
@@ -30,23 +44,25 @@ async function redis(cmd: unknown[]): Promise<unknown> {
 export const storeKind = URL_ && TOKEN ? "redis" : "memory";
 
 export async function getState(): Promise<State> {
+  const k = await key();
   if (storeKind === "redis") {
-    const raw = (await redis(["GET", KEY])) as string | null;
+    const raw = (await redis(["GET", k])) as string | null;
     if (raw) return JSON.parse(raw) as State;
     const s = seedState();
-    await redis(["SET", KEY, JSON.stringify(s)]);
+    await redis(["SET", k, JSON.stringify(s), "EX", TTL]);
     return s;
   }
-  if (!g.__fdState) g.__fdState = seedState();
-  return g.__fdState;
+  if (!mem().has(k)) mem().set(k, seedState());
+  return mem().get(k)!;
 }
 
 export async function saveState(s: State): Promise<void> {
   s.version += 1;
+  const k = await key();
   if (storeKind === "redis") {
-    await redis(["SET", KEY, JSON.stringify(s)]);
+    await redis(["SET", k, JSON.stringify(s), "EX", TTL]);
   } else {
-    g.__fdState = s;
+    mem().set(k, s);
   }
 }
 
