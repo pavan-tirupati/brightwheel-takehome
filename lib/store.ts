@@ -14,7 +14,7 @@ const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const CENTER_KEY = "frontdesk:center:v3";
 const chatKey = (sid: string) => `frontdesk:chat:v3:${sid}`;
-const CHAT_TTL = 60 * 60 * 24 * 30; // a parent demo chat lives 30 days
+const CHAT_TTL = 60 * 60 * 4; // a parent demo chat starts fresh after 4 hours with no new messages
 
 type Center = Omit<State, "messages">;
 const g = globalThis as unknown as { __fdMem?: Map<string, string> };
@@ -155,6 +155,14 @@ export async function resetState(): Promise<State> {
   const { messages, ...c } = s;
   await Promise.all([kvSet(CENTER_KEY, JSON.stringify(c)), kvSet(chatKey(sid), JSON.stringify(messages), CHAT_TTL)]);
   return s;
+}
+
+/** Nightly cron: the shared center goes back to its starting data. Parent chats are left alone (they expire on their own). */
+export async function resetCenter(): Promise<void> {
+  await update(CENTER_KEY, (raw) => {
+    const cur = raw ? (JSON.parse(raw) as Center) : seedCenter();
+    return JSON.stringify({ ...seedCenter(), version: cur.version + 1 });
+  });
 }
 
 export function uid(prefix = "id"): string {
