@@ -81,5 +81,15 @@ Format: the call, the alternative rejected, why. "Pavan override" marks where Pa
 | State licensing variance | Illness and ratio rules differ by state. | Answers quote the center's own policy, never general rules. Multi-state templates are out of scope. |
 | Multi-intent messages | "Running late and she has a cough" gets one intent handled. | Health wins (safest). Next: split into parts and confirm each. |
 
+## Known gaps by persona (acknowledged, not built)
+
+**Pavan's call**: log these for the deep dive and build nothing more.
+
+- **Parent:** no push notification when staff answer a handoff; assumes one child per family; voice input untested in a car.
+- **Prospective parent:** Cubby lives in the signed-in app, so tuition and tour questions from families not yet enrolled can't reach it. Roadmap: a public web version (the revenue use case).
+- **Teacher:** classroom notices go to a mocked tablet with no "seen" loop back to the parent; teachers can't answer or teach Cubby, only the director can.
+- **Operator:** single admin (no roles, shifts or delegation); no onboarding from a PDF handbook; no weekly "what Cubby told parents" view for spot checks.
+- **brightwheel:** business case (retention, premium tier, attach to enrollment) and a demand test belong in the write-up, not the prototype.
+
 ## Open for Pavan to decide
 - None right now.
