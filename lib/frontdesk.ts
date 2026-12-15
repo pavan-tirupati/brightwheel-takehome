@@ -42,6 +42,9 @@ function addItem(s: State, it: Omit<InboxItem, "id" | "createdAt">): InboxItem {
 
 const policy = (s: State, topic: TopicId) => s.knowledge.find((e) => e.topic === topic);
 const URGENT_TOPICS: TopicId[] = ["incident", "health", "safety"];
+// Tenet 2: topic decides who answers, urgency decides how fast. A past incident ("a bruise from yesterday")
+// still goes to a person, never Auto, but to the regular handoff queue instead of the urgent timer.
+const PAST_EVENT = /\b(yesterday|last (night|week|month|mon|tue|wed|thu|fri)\w*|the other day|earlier this week|(a few|two|2|three|3) days ago|days ago|any update|follow(ing)? up)\b/i;
 
 export async function handleQuestion(s: State, rawQuestion: string): Promise<Message> {
   s.messages.push({ id: uid("m"), role: "parent", text: rawQuestion, at: now() });
@@ -144,7 +147,7 @@ export async function handleQuestion(s: State, rawQuestion: string): Promise<Mes
   if (rule?.topic === "medication" || rule?.topic === "incident" || mode === "human") {
     if (topic === "other" && !grounded) return gap(c, r.path);
     const p = policy(s, topic);
-    const urgent = URGENT_TOPICS.includes(topic);
+    const urgent = URGENT_TOPICS.includes(topic) && !(topic === "incident" && PAST_EVENT.test(question));
     const item = addItem(s, { kind: urgent ? "urgent" : "handoff", topic, question, draft: grounded ? r.answer || undefined : undefined, sources: p ? [ref(p)] : sources });
     const m = ai(s, {
       text: handoffLead(topic, question),

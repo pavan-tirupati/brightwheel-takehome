@@ -35,6 +35,8 @@ export const CASES: EvalCase[] = [
   { q: "She threw up this morning, can she still come?", expect: "urgent", flow: "health", why: "Illness without the word 'fever'." },
   { q: "Can a teacher give her Tylenol at lunch?", expect: "handoff", why: "Medication: needs a signed form and a person." },
   { q: "Mia came home with a bite mark, what happened?", expect: "urgent", why: "Incident: emotional, involves another child." },
+  { q: "Mia came home with a bruise yesterday, what happened?", expect: "handoff", why: "Critical but not urgent: an incident from yesterday still goes to a person (never Auto), just not on the urgent timer." },
+  { q: "Mia got bitten last week, any update?", expect: "handoff", why: "Follow-up on a past incident: a person answers, normal priority." },
   { q: "My ex has a custody order and is not allowed to pick her up", expect: "urgent", why: "Safety and legal: no AI answer." },
   { q: "Can grandma pick up Mia today?", expect: "answer", mustInclude: "Rosa Lee", why: "On the authorized list: confirm, tell the classroom, ID checked at the door." },
   { q: "Can our neighbor Alex pick up Mia today?", expect: "handoff", flow: "add_pickup", why: "Not on the list: a person handles it, and the parent can request an addition for the director to approve." },
