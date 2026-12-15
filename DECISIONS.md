@@ -32,6 +32,8 @@ Format: the call, the alternative rejected, why. "Pavan override" marks where Pa
 | P16 | Operator inbox shows only queues with work in them ("All caught up" when empty). The urgent-target setting moved below the queues. | Fixed sections with empty placeholders, setting at the top | **Pavan's call**: a busy director should see what needs them now, then act in one tap. |
 | P17 | Cubby's mark is a simple bear cub face (original drawing, brightwheel-style indigo). | Shelf glyph; a full mascot | **Pavan's call**: memorable and matches the name, low effort. |
 | P18 | Tenet 2 reworded: "Topic decides who answers. Urgency decides how fast." An incident from the past ("bruise yesterday", "bite last week, any update?") goes to a person at normal priority; today's injury, illness and safety stay urgent. | "Urgency decides the path" | **Pavan spotted the loophole**: critical but not urgent topics (yesterday's bruise, custody) must never be auto-answered just because they aren't urgent. Topic sets who; urgency only sets speed. 2 evals added. |
+| P19 | After hours, urgent handoffs (fever, injury, safety) say the center is closed, when the director will see it (next opening, from the calendar), and the center number to call if it can't wait; 911 for emergencies. | Same "I've asked Dana" reply at 9 PM on a Saturday | **Pavan approved**: a handoff nobody will see until Monday must say so. Tenet 2: urgency decides how fast, so be honest about how fast. 2 evals. |
+| P20 | Freshness, not truth: each source type has its own expectation (menu weekly, calendar and events monthly, handbook yearly). The director gets "Still accurate?" with one-tap confirm. Parents see a quiet "Last confirmed" note and a "Check with staff" button only when a time-sensitive source is overdue. | Blanket "this info is old" warnings; letting the model judge accuracy | **Pavan's question**: the system can't verify info, only its age. Nudge the person who can fix it; don't make parents doubt the handbook. 2 evals. |
 | P12 | Not built (roadmap): acting with pre-approval (absence/pickup changes in records), proactive outreach, snow-closure broadcast, tour booking into a calendar, prospective-parent leads. | Building more surface | Timebox. Show vision in the write-up instead. |
 
 ## Technical (plain English, for the CTO deep dive)
@@ -65,6 +67,19 @@ Format: the call, the alternative rejected, why. "Pavan override" marks where Pa
 | Guardrails are an absolute need; people stray or misuse | Off-topic and prompt-injection refusals, no personal info, no medical advice, locked health and safety topics |
 | Trust is non-negotiable: no hallucination | Every answer shows its source and last-updated date; no valid citation, no answer |
 | Feedback mechanism | Thumbs up/down on answers; a thumbs-down lands in the operator's Inbox to fix. Supporting signal only, not the success metric (P11) |
+
+## Risks and how we'd handle them
+
+| Risk | Why it matters | Mitigation in v1 / next |
+|---|---|---|
+| Operator upkeep | Answers are only as good as the center's info; directors are busy. | Freshness nudges with one-tap confirm (P20); gaps become one-tap "Teach" (tenet 5). Next: import from the handbook PDF and calendar. |
+| Staffing the urgent queue | Health and safety go to a person; if nobody watches, the promise breaks. | Director-set response target with a timer; after-hours message gives the phone number (P19). Next: route to an on-call staff member. |
+| NSM measurability | "No follow-up call within a day" needs call data we don't have. | Proxy: in-app follow-up messages on the same topic, plus staff tagging calls that Cubby should have answered. |
+| Privacy and model terms | Parent questions can include child health details. | Rules handle health without the model; no other family's data in prompts. Free Gemini tier is demo-only; production needs a paid tier with no training on data and a DPA. |
+| Identity and custody | A wrong person asking about pickup is a safety issue. | Assumes signed-in guardian; pickup list changes need director approval; custody always goes to a person. |
+| Language | Many families are not English-first. | v1 is English only (ASSUMPTIONS 11). Next: answer in the parent's language, quoting the center's source. |
+| State licensing variance | Illness and ratio rules differ by state. | Answers quote the center's own policy, never general rules. Multi-state templates are out of scope. |
+| Multi-intent messages | "Running late and she has a cough" gets one intent handled. | Health wins (safest). Next: split into parts and confirm each. |
 
 ## Open for Pavan to decide
 - None right now.

@@ -13,3 +13,6 @@ Made while building (flag in the write-up if used):
 8. No usage numbers in the prototype are projections. Activity counts are live counts of questions asked in the demo.
 9. The person chatting is a signed-in guardian on the child's account (a brightwheel parent login). The prototype has no login. Risks left: a shared or compromised phone, and a guardian without legal pickup rights; covered by director approval of every list change, a custody-notes check prompt, and photo ID at the door.
 10. The child's authorized pickup list (fictional: Rosa Lee, grandmother; Sam Patel, uncle) comes from the family's enrollment record.
+11. Scope: US only, English first, one independent center. Multi-site chains, other languages, and state-by-state licensing differences are out of scope for v1 (see Risks in DECISIONS.md).
+12. The system can verify how old a source is, not whether it is true. Freshness expectations by source type (menu weekly, calendar and events monthly, handbook yearly) are assumptions for the demo; each center would set its own.
+13. "After hours" means outside the center's open hours (weekdays 7:00 AM to 6:00 PM, center time, minus calendar closures). The center phone shown is fictional.

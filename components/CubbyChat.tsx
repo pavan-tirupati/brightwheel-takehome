@@ -225,6 +225,16 @@ function Thumbs({ m, post }: { m: Message; post: (u: string, b: unknown) => Prom
 function Flow({ m, post }: { m: Message; post: (u: string, b: unknown) => Promise<unknown> }) {
   const send = (input: unknown) => post("/api/flow", { messageId: m.id, input });
 
+  if (m.flow === "check") {
+    return (
+      <div className="mt-1.5">
+        <button className="chip !py-1 text-xs" onClick={() => send({ type: "check" })}>
+          Check with staff
+        </button>
+      </div>
+    );
+  }
+
   if (m.flow === "late") {
     const opts = [
       ["6:05 PM", 18 * 60 + 5],

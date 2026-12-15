@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { ago, clock, shortDate, useFrontDesk } from "@/lib/client";
-import { CENTER, FAMILY, TOPICS } from "@/lib/seed";
+import { CENTER, FAMILY, TOPICS, daysSince, freshness } from "@/lib/seed";
 import type { Entry, InboxItem, PickupPerson, Mode, Outcome, State, TopicId } from "@/lib/types";
 
 type Tab = "inbox" | "dial" | "knowledge" | "activity";
@@ -128,6 +128,7 @@ function Inbox({ state, post }: { state: State; post: Post }) {
         )}
       </div>
       <aside className="space-y-5">
+        <FreshnessNudges state={state} post={post} />
         <PickupList state={state} />
         <div>
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Sent to classrooms</h3>
@@ -544,6 +545,33 @@ function Activity({ state }: { state: State }) {
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+// The system can't verify info is true, only how long since someone confirmed it. Nudge the director,
+// per source type (menu weekly, calendar and events monthly, handbook yearly), with a one-tap Confirm.
+function FreshnessNudges({ state, post }: { state: State; post: Post }) {
+  const due = state.knowledge.filter((e) => daysSince(e.updatedAt) > freshness(e).days);
+  if (due.length === 0) return null;
+  return (
+    <div>
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Still accurate?</h3>
+      <div className="space-y-1.5">
+        {due.map((e) => (
+          <div key={e.id} className="rounded-lg bg-amber-50 px-3 py-2 text-xs ring-1 ring-amber-100">
+            <div className="text-slate-700">
+              <b className="font-medium">{e.title}</b> not confirmed {freshness(e).label} (last {shortDate(e.updatedAt)}).
+            </div>
+            <div className="mt-1.5 flex items-center gap-2">
+              <button className="btn !px-2 !py-0.5 text-xs" onClick={() => post("/api/operator", { action: "confirmEntry", id: e.id })}>
+                Still accurate
+              </button>
+              <span className="text-slate-400">or edit it in Source of truth</span>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

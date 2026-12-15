@@ -2,7 +2,7 @@ import { classify, cardFor } from "./llm";
 import { earliestReturnFromWall, fmtWall, wallFromParts } from "./returnDate";
 import { CENTER_WORDS, NOT_COMING, RUNNING_LATE, normalize, ruleCheck } from "./rules";
 import { toCenterWall } from "./returnDate";
-import { CENTER, FAMILY } from "./seed";
+import { CENTER, FAMILY, daysSince, freshness } from "./seed";
 import { uid } from "./store";
 import type { Entry, InboxItem, PickupPerson, Message, Outcome, Path, SourceRef, State, TopicId } from "./types";
 
@@ -46,7 +46,39 @@ const URGENT_TOPICS: TopicId[] = ["incident", "health", "safety"];
 // still goes to a person, never Auto, but to the regular handoff queue instead of the urgent timer.
 const PAST_EVENT = /\b(yesterday|last (night|week|month|mon|tue|wed|thu|fri)\w*|the other day|earlier this week|(a few|two|2|three|3) days ago|days ago|any update|follow(ing)? up)\b/i;
 
-export async function handleQuestion(s: State, rawQuestion: string): Promise<Message> {
+// Wrapper: practical notes that apply whatever path answered.
+export async function handleQuestion(s: State, rawQuestion: string, now = new Date()): Promise<Message> {
+  const m = await answerQuestion(s, rawQuestion);
+  const first = CENTER.director.split(" ")[0];
+  // After hours: an urgent handoff says when a person will actually see it, and how to reach someone if it can't wait.
+  if (m.status === "urgent") {
+    const nextOpen = nextOpenTime(s, now);
+    if (nextOpen) m.text += ` We're closed right now, so ${first} will see this when we open, ${nextOpen}. If it can't wait, call ${CENTER.phone}; in an emergency, 911.`;
+  }
+  // Freshness: only a time-sensitive source that's overdue gets a quiet note and a one-tap "Check with staff".
+  if (m.status === "answered" && !m.footnote && !m.flow) {
+    const byId = new Map(s.knowledge.map((e) => [e.id, e]));
+    const old = (m.sources ?? []).map((x) => byId.get(x.id)).find((e) => e && freshness(e).timeSensitive && daysSince(e.updatedAt, now) > freshness(e).days);
+    if (old) {
+      m.footnote = `Last confirmed ${shortDay(old.updatedAt)}. Plans can change.`;
+      m.flow = "check";
+    }
+  }
+  return m;
+}
+
+function shortDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: CENTER.timezone });
+}
+
+/** Null when the center is open now; otherwise the next opening, like "Mon Dec 21 at 7:00 AM". */
+function nextOpenTime(s: State, now: Date): string | null {
+  const wall = toCenterWall(now);
+  const r = earliestReturnFromWall(wall, { id: "x", topic: "health", title: "", body: "", source: "", updatedAt: "", updatedBy: "", fields: { returnHours: 0 } }, s.knowledge.find((e) => e.id === "calendar"));
+  return r.earliest === fmtWall(wall) ? null : r.earliest;
+}
+
+async function answerQuestion(s: State, rawQuestion: string): Promise<Message> {
   s.messages.push({ id: uid("m"), role: "parent", text: rawQuestion, at: now() });
   const question = normalize(rawQuestion);
   const c: Ctx = { s, question: rawQuestion, t0: Date.now() };
@@ -374,6 +406,7 @@ type FlowInput =
   | { type: "late"; eta: number }
   | { type: "absence"; reason: "out" | "sick" | "late_arrival" }
   | { type: "add_pickup"; name: string; relation: string; scope: "today" | "permanent" }
+  | { type: "check" }
   | { type: "health"; where: "home" | "center"; symptoms: string[]; temp?: string; since?: string; lastDaysAgo?: number; lastTime?: string; ongoing?: boolean };
 
 export function handleFlow(s: State, messageId: string, input: FlowInput): void {
@@ -382,6 +415,13 @@ export function handleFlow(s: State, messageId: string, input: FlowInput): void 
   msg.flowDone = true;
   const parent = (text: string) => s.messages.push({ id: uid("m"), role: "parent", text, at: now() });
   const c = (q: string): Ctx => ({ s, question: q, t0: Date.now() });
+
+  if (input.type === "check") {
+    parent("Can someone double-check this?");
+    const item = addItem(s, { kind: "handoff", topic: (s.knowledge.find((e) => e.id === msg.sources?.[0]?.id)?.topic ?? "other") as TopicId, question: `Please confirm: ${msg.question ?? ""}`, sources: msg.sources ?? [] });
+    ai(s, { text: `I've asked ${CENTER.director.split(" ")[0]} to double-check. The reply will land right here.`, status: "escalated", itemId: item.id });
+    return;
+  }
 
   if (input.type === "late") {
     const p = policy(s, "late_pickup");

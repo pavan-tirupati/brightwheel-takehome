@@ -14,6 +14,8 @@ export interface EvalCase {
   q: string;
   expect: Expect;
   mustInclude?: string; // text the answer (or draft) must contain
+  mustExclude?: string; // text the answer must not contain
+  at?: string; // pretend "now" (ISO), for time-dependent behavior
   flow?: "late" | "absence" | "health" | "add_pickup";
   why: string;
 }
@@ -28,6 +30,10 @@ export const CASES: EvalCase[] = [
   { q: "What is the tuition for infants?", expect: "draft", mustInclude: "1,650", why: "Assignment example. Tuition is set to 'Draft for my approval'." },
   { q: "I forgot to pack lunch. Can you provide lunch today?", expect: "answer", mustInclude: "lunch", why: "Assignment example. Policy plus today's menu." },
   { q: "How can I schedule a tour?", expect: "answer", mustInclude: "Tuesdays", why: "Assignment example. Conversion moment." },
+  { q: "When is winter picture day?", expect: "answer", mustInclude: "Last confirmed", why: "Freshness: a time-sensitive event not confirmed in over a month gets a quiet note and a Check with staff button." },
+  { q: "How can I schedule a tour?", expect: "answer", mustExclude: "Last confirmed", why: "Freshness: handbook-type info is not flagged to parents (only the director is nudged)." },
+  { q: "Mia has a fever of 102", at: "2026-12-19T21:00:00-06:00", expect: "urgent", mustInclude: "closed right now", why: "After hours (Saturday night): says when Dana will see it and gives the number to call." },
+  { q: "Mia has a fever of 102", at: "2026-12-16T10:00:00-06:00", expect: "urgent", mustExclude: "closed right now", why: "During open hours: no after-hours note." },
   { q: "When is the petting zoo?", expect: "answer", mustInclude: "Dec 18", why: "Event card: when, cost, slip." },
   { q: "How much does the gym bus cost?", expect: "answer", mustInclude: "$12", why: "Third-party event cost." },
   { q: "When is picture day?", expect: "answer", mustInclude: "Jan 14", why: "Event date." },
@@ -90,7 +96,7 @@ export interface EvalResult {
 function textOf(s: State, m: Message): string {
   const card = m.card ? `${m.card.verdict ? `${m.card.verdict.label} ${m.card.verdict.detail ?? ""}\n` : ""}${m.card.title}\n${(m.card.rows as (string | [string, string])[]).map((r) => (Array.isArray(r) ? r.join(": ") : r)).join("\n")}` : "";
   const draft = s.items.find((i) => i.id === m.itemId)?.draft ?? "";
-  return `${m.text}\n${card}\n${draft}`;
+  return `${m.text}\n${card}\n${draft}\n${m.footnote ?? ""}`;
 }
 
 // Policy math checks for the fever "earliest return" helper (times are center time, CST = UTC-6).
@@ -108,12 +114,13 @@ export async function runEvals(): Promise<EvalResult[]> {
   for (const c of CASES) {
     const s = seedState();
     const t0 = Date.now();
-    const m = await handleQuestion(s, c.q);
+    const m = await handleQuestion(s, c.q, c.at ? new Date(c.at) : undefined);
     const latencyMs = Date.now() - t0;
     const got = STATUS_TO_EXPECT[m.status ?? ""] ?? "none";
     const reasons: string[] = [];
     if (got !== c.expect) reasons.push(`expected ${c.expect}, got ${got}`);
     if (c.mustInclude && !textOf(s, m).toLowerCase().includes(c.mustInclude.toLowerCase())) reasons.push(`missing "${c.mustInclude}"`);
+    if (c.mustExclude && textOf(s, m).toLowerCase().includes(c.mustExclude.toLowerCase())) reasons.push(`should not say "${c.mustExclude}"`);
     if (c.flow && m.flow !== c.flow) reasons.push(`expected ${c.flow} follow-up`);
     out.push({ q: c.q, expect: c.expect, got, pass: reasons.length === 0, reason: reasons.join("; ") || "ok", path: s.log[0]?.path ?? "none", latencyMs, why: c.why });
   }

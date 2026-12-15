@@ -76,7 +76,7 @@ export interface Message {
   question?: string;
   logId?: string;
   /** A guided follow-up the parent can complete inline. */
-  flow?: "health" | "late" | "absence" | "add_pickup";
+  flow?: "health" | "late" | "absence" | "add_pickup" | "check";
   flowDone?: boolean;
   itemId?: string;
 }

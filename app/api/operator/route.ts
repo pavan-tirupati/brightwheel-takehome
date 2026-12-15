@@ -11,6 +11,7 @@ type Body =
   | { action: "setTarget"; minutes: number }
   | { action: "saveEntry"; entry: Entry }
   | { action: "deleteEntry"; id: string }
+  | { action: "confirmEntry"; id: string }
   | { action: "resolve"; itemId: string; reply: string; teach: boolean; topic?: TopicId; approve?: boolean }
   | { action: "reset" };
 
@@ -37,6 +38,15 @@ export async function POST(req: Request) {
         const i = s.knowledge.findIndex((k) => k.id === e.id);
         if (i >= 0) s.knowledge[i] = e;
         else s.knowledge.push({ ...e, id: e.id || uid("kb") });
+        return;
+      }
+      case "confirmEntry": {
+        // One tap: "still accurate". Resets the date without editing the text.
+        const e = s.knowledge.find((k) => k.id === body.id);
+        if (e) {
+          e.updatedAt = new Date().toISOString();
+          e.updatedBy = CENTER.director;
+        }
         return;
       }
       case "deleteEntry":

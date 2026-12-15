@@ -11,6 +11,18 @@ export const CENTER = {
   timezone: "America/Chicago",
 };
 
+// The system can't verify that info is true, only how long since a person confirmed it.
+// Each kind of source has its own freshness expectation. Time-sensitive ones (menu, calendar, events)
+// get a quiet note for parents when overdue; handbook policy only nudges the director.
+export function freshness(e: { id: string; topic: string }): { days: number; label: string; timeSensitive: boolean } {
+  if (e.id === "menu") return { days: 7, label: "this week", timeSensitive: true };
+  if (e.id === "calendar" || e.id === "weather" || e.topic === "events") return { days: 30, label: "this month", timeSensitive: true };
+  return { days: 365, label: "this year", timeSensitive: false };
+}
+export function daysSince(iso: string, now = new Date()): number {
+  return Math.floor((now.getTime() - new Date(iso).getTime()) / 86400000);
+}
+
 // The assistant's name and label: one place to change it.
 export const ASSISTANT = {
   name: "Cubby",
@@ -156,7 +168,7 @@ export const SEED_KNOWLEDGE: Entry[] = [
     title: "Winter picture day",
     body: "Thu Jan 14, 2027, morning, all classrooms. No cost to participate. Photo packages start at $25 and are ordered online from the photographer after picture day. No permission slip needed. Retake day is Thu Jan 28.",
     source: "Events calendar",
-    updatedAt: T,
+    updatedAt: "2026-10-29T15:00:00.000Z", // deliberately overdue: shows the freshness nudge in the demo
     updatedBy: by,
     date: "2027-01-14",
     facts: { When: "Thu Jan 14, 2027, morning", Cost: "Free to take part; packages from $25", "Permission slip": "Not needed", Retakes: "Thu Jan 28" },
