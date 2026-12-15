@@ -6,7 +6,7 @@ One front desk for every parent question, with special care where a wrong or slo
 - `/parent` parent front desk (mobile chat, voice input where the browser supports it)
 - `/operator` control center: Inbox (urgent with timer, drafts to approve, gaps to answer and teach), Trust dial, Source of truth editor, What parents ask
 
-Sunnybrook Early Learning and everyone in it are fictional. See `DECISIONS.md` and `ASSUMPTIONS.md`.
+Willowkite Early Learning and everyone in it are fictional. See `DECISIONS.md` and `ASSUMPTIONS.md`.
 
 ## How an answer is made
 1. Keyword guardrails catch health, safety, injury and medication first, whatever the model thinks.

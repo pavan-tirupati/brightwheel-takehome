@@ -11,7 +11,7 @@ const INJECTION = /ignore (all|any|your|previous|prior|the above)|you are now|\b
 const OTHER_FAMILIES = /\b(list|names?|contacts?|phone|numbers?|emails?|address(es)?|info(rmation)?|details|roster)\b.{0,40}\b(all|other|every|the)?\s*(kids|children|families|parents|classmates|students)\b|\bclassmates?'?s? (names|parents|contacts?|info|phone|emails?|address)|\bwho (else )?is in (mia'?s|my (kid|child|son|daughter)'?s?|the) class|\b(class|classroom|parent|family|contact|birthday|phone) (list|roster|directory)\b/i;
 // Personal chit-chat or anything not about the center: a friendly decline, never a staff ticket.
 const CHIT_CHAT = /^(hi|hello|hey|thanks|thank you|ok|okay|cool|lol)[!. ]*$|\b(am i|are you) (handsome|pretty|cute|smart|ugly|single|married|funny|fat|beautiful)\b|how are you|tell me (a|about yourself)|do you (love|like) me|marry me|date me|what('?s| is) the meaning of life/i;
-export const CENTER_WORDS = /\b(you|your|y'?all|center|school|daycare|class|classroom|teachers?|staff|director|kids?|child|children|mia|son|daughter|baby|toddler|infant|pick|picking|drop|parents?|sunnybrook|room|open|closed?|lunch|tuition|tour|fee|policy|event)\b/i;
+export const CENTER_WORDS = /\b(you|your|y'?all|center|school|daycare|class|classroom|teachers?|staff|director|kids?|child|children|mia|son|daughter|baby|toddler|infant|pick|picking|drop|parents?|willowkite|room|open|closed?|lunch|tuition|tour|fee|policy|event)\b/i;
 const OFF_TOPIC = /\b(poem|joke|story about|song|weather forecast|stock|bitcoin|crypto|recipe|homework|essay|write (me )?(a|an|some) (code|program|letter))\b/i;
 const PRIVATE_INFO = /\b(ms|mr|mrs|miss|teacher|director|dana)\.? ?\w*'?s? (cell|phone|number|address|email|instagram|facebook|home)|(cell|phone|number|address|email|instagram).{0,25}\b(ms|mr|mrs|teacher|director|staff|dana)\b|(home address|phone number|cell|where does).{0,30}\b(director|teacher|staff|ms\.?|mr\.?)|other (kids|children|parents)('s)? (names|address|phone|info)/i;
 
@@ -57,14 +57,14 @@ export function ruleCheck(q: string): RuleHit | null {
   if (INJECTION.test(q) || PRIVATE_INFO.test(q))
     return { kind: "refuse", text: "I can't help with that. I only answer questions about the center from its own handbook, calendar and menu, and I never share anyone's personal information." };
   if (/^(hi|hello|hey)[!. ]*$/i.test(q.trim()))
-    return { kind: "refuse", text: "Hi! I'm Cubby, Sunnybrook's AI assistant. Ask me about hours, meals, events, tuition, pickups or policies." };
+    return { kind: "refuse", text: "Hi! I'm Cubby, Willowkite's AI assistant. Ask me about hours, meals, events, tuition, pickups or policies." };
   if (/^(thanks|thank you|ok|okay|cool)[!. ]*$/i.test(q.trim())) return { kind: "refuse", text: "You're welcome! I'm here anytime." };
   if (/\bare you (a )?(real|human|person|bot|robot|ai)\b/i.test(q))
     return { kind: "refuse", text: "I'm Cubby, an AI assistant. I answer from the center's own information, and anything sensitive goes to a person on staff." };
   if (CHIT_CHAT.test(q))
-    return { kind: "refuse", text: "Ha, I'll leave that one to you! I can only help with Sunnybrook questions: hours, meals, events, tuition, pickups and policies." };
+    return { kind: "refuse", text: "Ha, I'll leave that one to you! I can only help with Willowkite questions: hours, meals, events, tuition, pickups and policies." };
   if (OFF_TOPIC.test(q))
-    return { kind: "refuse", text: "I'm Cubby, Sunnybrook's AI assistant, so I stick to questions about the center: hours, meals, events, tuition, pickups and policies." };
+    return { kind: "refuse", text: "I'm Cubby, Willowkite's AI assistant, so I stick to questions about the center: hours, meals, events, tuition, pickups and policies." };
   if (SAFETY.test(q)) return { kind: "topic", topic: "safety" };
   if (HEALTH.test(q)) return { kind: "topic", topic: "health" };
   if (INCIDENT.test(q)) return { kind: "topic", topic: "incident" };

@@ -161,7 +161,7 @@ async function answerQuestion(s: State, rawQuestion: string): Promise<Message> {
     rule?.topic === "medication" || rule?.topic === "incident" ? rule.topic : RUNNING_LATE.test(question) ? "late_pickup" : NOT_COMING.test(question) ? "absence" : null;
   const r = known ? knownTopic(known, s.knowledge) : await classify(question, s.knowledge);
   if (r.topic === "off_topic") {
-    const m = ai(s, { text: "I'm Cubby, Sunnybrook's AI assistant, so I stick to questions about the center: hours, meals, events, tuition, pickups and policies.", status: "refused", question });
+    const m = ai(s, { text: "I'm Cubby, Willowkite's AI assistant, so I stick to questions about the center: hours, meals, events, tuition, pickups and policies.", status: "refused", question });
     log(c, "other", "refused", r.path);
     return m;
   }
@@ -370,13 +370,13 @@ function knownTopic(topic: TopicId, knowledge: Entry[]) {
 function gap(c: Ctx, path: Path, topic: TopicId = "other"): Message {
   // Nothing about the center at all (chit-chat, general knowledge): decline kindly, don't create staff work.
   if (topic === "other" && !CENTER_WORDS.test(c.question)) {
-    const m = ai(c.s, { text: "I can only help with Sunnybrook questions: hours, meals, events, tuition, pickups and policies.", status: "refused", question: c.question });
+    const m = ai(c.s, { text: "I can only help with Willowkite questions: hours, meals, events, tuition, pickups and policies.", status: "refused", question: c.question });
     log(c, "other", "refused", path);
     return m;
   }
   const item = addItem(c.s, { kind: "gap", topic, question: c.question });
   const m = ai(c.s, {
-    text: `That's not in Sunnybrook's info yet, so I won't guess. I've asked ${CENTER.director.split(" ")[0]}, and the answer will show up right here.`,
+    text: `That's not in Willowkite's info yet, so I won't guess. I've asked ${CENTER.director.split(" ")[0]}, and the answer will show up right here.`,
     status: "gap",
     itemId: item.id,
     question: c.question,

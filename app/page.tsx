@@ -47,7 +47,7 @@ export default function Home() {
                   </li>
                 ))}
               </ol>
-              <p className="mt-3 text-xs text-slate-400">Both views share one live store, so you can also open the parent view on your phone and the operator view on a laptop. Sunnybrook Early Learning and everyone in it are fictional.</p>
+              <p className="mt-3 text-xs text-slate-400">Both views share one live store, so you can also open the parent view on your phone and the operator view on a laptop. Willowkite Early Learning and everyone in it are fictional.</p>
             </div>
             <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:block">
               <iframe src="/operator" className="h-[560px] w-full" title="Operator view" />

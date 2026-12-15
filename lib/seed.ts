@@ -4,7 +4,7 @@ import type { Entry, Mode, State, Topic, TopicId } from "./types";
 // Policies are modeled on common patterns in public handbooks (see ASSUMPTIONS.md).
 
 export const CENTER = {
-  name: "Sunnybrook Early Learning",
+  name: "Willowkite Early Learning",
   director: "Dana Reyes",
   directorTitle: "Director",
   phone: "(555) 010-0142",
