@@ -115,6 +115,25 @@ export default function CubbyChat({ onBack, inApp, firstQuestion }: { onBack?: (
 }
 
 function Bubble({ m, post }: { m: Message; post: (u: string, b: unknown) => Promise<unknown> }) {
+  // Greeting leads with help; how Cubby works is one tap away, not a disclaimer up front.
+  if (m.id === "welcome")
+    return (
+      <div className="flex flex-col items-start">
+        <div className="mb-1 ml-1 inline-flex items-center gap-1 text-[11px] text-slate-500">
+          <CubbyMark size={14} /> <span className="font-medium text-brand-700">{ASSISTANT.name}</span>
+        </div>
+        <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-slate-100 px-4 py-2 text-sm text-slate-800">
+          Hi {FAMILY.parent}! What can I help with today?
+          <Collapsible title={`How ${ASSISTANT.name} answers`}>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-slate-600">
+              <li>Only from {CENTER.name}'s own handbook, calendar and menu, with the source shown.</li>
+              <li>If it's not there, {ASSISTANT.name} says so and asks staff.</li>
+              <li>Health, injuries and safety always go to a person.</li>
+            </ul>
+          </Collapsible>
+        </div>
+      </div>
+    );
   if (m.role === "parent")
     return (
       <div className="flex justify-end">

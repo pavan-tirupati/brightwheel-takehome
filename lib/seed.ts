@@ -294,7 +294,7 @@ export function seedState(): State {
       {
         id: "welcome",
         role: "ai",
-        text: `Hi ${FAMILY.parent}! I'm ${ASSISTANT.name}, ${CENTER.name}'s ${ASSISTANT.label}. I answer from the center's own handbook, calendar and menu, and I'll tell you if I don't know. Anything about health or safety goes straight to a person.`,
+        text: `Hi ${FAMILY.parent}! What can I help with today?`,
         at: new Date().toISOString(),
       },
     ],
