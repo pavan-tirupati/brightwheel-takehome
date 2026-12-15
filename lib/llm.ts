@@ -3,7 +3,7 @@ import type { Card, Entry, Path, TopicId, Verdict } from "./types";
 
 // Hybrid answering (Pavan's GE lesson: simple repeated questions don't need a model).
 //   1. "data" path: a deterministic matcher answers plain facts (hours, holidays, menu,
-//      events, tuition, tours) straight from the center's data. Fast, free, can't hallucinate.
+//      events, tuition) straight from the center's data. Fast, free, can't hallucinate.
 //   2. "llm" path: Gemini, temperature 0, JSON only, for anything phrased in a way the
 //      matcher isn't sure about. It may only use the center's entries and must cite them.
 //   3. "fallback" path: no key or the model is down: the matcher answers with a lower bar.
@@ -74,13 +74,12 @@ export function cardFor(e: Entry, lines?: string[], question = ""): Card {
 
 // ---------------- Deterministic data matcher ----------------
 
-const STRUCTURED: TopicId[] = ["hours_holidays", "meals", "events", "tuition", "tours"];
+const STRUCTURED: TopicId[] = ["hours_holidays", "meals", "events", "tuition"];
 
 const TOPIC_WORDS: Partial<Record<TopicId, string[]>> = {
   hours_holidays: ["open", "close", "closed", "closing", "hours", "holiday", "veterans", "thanksgiving", "christmas", "new year", "mlk", "king", "presidents", "memorial", "snow", "weather"],
   meals: ["lunch", "breakfast", "snack", "menu", "food", "meal", "forgot", "allerg", "nut", "vegetarian"],
   events: ["event", "zoo", "petting", "gym", "bus", "picture", "photo", "sing", "field trip", "permission", "slip", "party", "birthday", "invitation", "invite"],
-  tours: ["tour", "visit the center", "waitlist", "enroll"],
   pickup_auth: ["grandma", "grandpa", "someone else", "authorized", "nanny", "babysitter", "aunt", "uncle", "friend pick"],
   late_pickup: ["late", "pickup", "pick up", "pick-up", "traffic"],
   absence: ["absent", "absence", "not coming", "home today", "day off", "out today"],
@@ -119,7 +118,7 @@ function overlap(text: string, qw: Set<string>): number {
   return n;
 }
 
-// Typo tolerance: when nothing matched, a word one letter away from a topic word ("toot" -> "tour") is read as that word.
+// Typo tolerance: when nothing matched, a word one letter away from a topic word ("lunh" -> "lunch") is read as that word.
 function oneEdit(a: string, b: string): boolean {
   if (a === b || Math.abs(a.length - b.length) > 1) return false;
   let i = 0, j = 0, edits = 0;
@@ -135,7 +134,7 @@ function fixTypos(q: string): string {
   return q.replace(/[a-z]{4,}/gi, (w) => {
     const lw = w.toLowerCase();
     if (vocab.includes(lw) || STOP.has(lw)) return w;
-    // One letter off, or two letters off when the start matches ("toot" -> "tour").
+    // One letter off, or two letters off when the start matches ("lunh" -> "lunch").
     const near = (v: string) => oneEdit(lw, v) || (v.length === lw.length && v.slice(0, 2) === lw.slice(0, 2) && [...v].filter((c, i) => c !== lw[i]).length <= 2);
     return vocab.find(near) ?? w;
   });

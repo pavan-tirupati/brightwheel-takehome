@@ -1,4 +1,4 @@
-import { classify, cardFor } from "./llm";
+import { classify, cardFor, dataMatch } from "./llm";
 import { earliestReturnFromWall, fmtWall, wallFromParts } from "./returnDate";
 import { CENTER_WORDS, CHILD_SPECIFIC, NOT_COMING, RUNNING_LATE, normalize, ruleCheck } from "./rules";
 import { toCenterWall } from "./returnDate";
@@ -79,9 +79,44 @@ function nextOpenTime(s: State, now: Date): string | null {
   return r.earliest === fmtWall(wall) ? null : r.earliest;
 }
 
+function parseEta(t: string): number | null {
+  const m = t.trim().match(/^(?:around |about |by |at |maybe |like )?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\.?$/i);
+  if (!m) return null;
+  let h = +m[1];
+  const min = m[2] ? +m[2] : 0;
+  if (h > 12 || min > 59) return null;
+  if (m[3]?.toLowerCase() === "am") h = h % 12;
+  else h = (h % 12) + 12; // pickup times are evening unless the parent says am
+  return h * 60 + min;
+}
+
+function isFragment(q: string, s: State): boolean {
+  const words = q.trim().split(/\s+/);
+  if (words.length > 4 || ruleCheck(q)) return false;
+  if (/^(what about|how about|and|also)\b/i.test(q)) return true;
+  return words.length <= 3 && dataMatch(q, s.knowledge).hits.length === 0 && !CENTER_WORDS.test(q);
+}
+
 async function answerQuestion(s: State, rawQuestion: string): Promise<Message> {
+  const prevParent = [...s.messages].reverse().find((m) => m.role === "parent");
+  const prevAi = s.messages.at(-1)?.role === "ai" ? s.messages.at(-1) : undefined;
+
+  // Follow-up to a question Cubby just asked: "6:20" after "When will you get here?" completes the late-pickup flow.
+  const eta = parseEta(rawQuestion);
+  if (prevAi?.flow === "late" && !prevAi.flowDone && eta !== null) {
+    handleFlow(s, prevAi.id, { type: "late", eta });
+    return s.messages.at(-1)!;
+  }
+
   s.messages.push({ id: uid("m"), role: "parent", text: rawQuestion, at: now() });
-  const question = normalize(rawQuestion);
+  let question = normalize(rawQuestion);
+  // A short fragment ("9am", "what about friday", "and lunch?") is read together with the previous question.
+  if (prevParent && isFragment(question, s) && Date.now() - new Date(prevParent.at).getTime() < 30 * 60000) {
+    // If the follow-up names its own day ("what about friday?"), drop the old day from the earlier question.
+    const DAY = /\b(today|tonight|tomorrow|tmrw|monday|tuesday|wednesday|thursday|friday|mon|tue|wed|thu|fri)\b/gi;
+    const prevText = DAY.test(rawQuestion) ? prevParent.text.replace(DAY, "") : prevParent.text;
+    question = normalize(`${prevText} ${rawQuestion}`);
+  }
   const c: Ctx = { s, question: rawQuestion, t0: Date.now() };
 
   // 1. Deterministic guardrails first, whatever a model would say.
@@ -122,6 +157,14 @@ async function answerQuestion(s: State, rawQuestion: string): Promise<Message> {
   }
 
   // 2. Health: quote the policy, open an urgent ticket now, collect details inline.
+  // A follow-up to an open health ticket ("102") adds to that ticket instead of opening a second one.
+  const openHealth = prevAi?.status === "urgent" && prevAi.itemId ? s.items.find((i) => i.id === prevAi.itemId && !i.resolvedAt && i.topic === "health") : undefined;
+  if (rule?.topic === "health" && openHealth) {
+    openHealth.details = [openHealth.details, `Parent added: ${rawQuestion}`].filter(Boolean).join(" · ");
+    const m = ai(s, { text: `Thanks, I've added that for ${CENTER.director.split(" ")[0]}. ${healthLead(question)}`, status: "urgent", itemId: openHealth.id, question });
+    log(c, "health", "escalated_urgent", "rule");
+    return m;
+  }
   if (rule?.topic === "health") {
     const p = policy(s, "health");
     const item = addItem(s, { kind: "urgent", topic: "health", question, sources: p ? [ref(p)] : [] });

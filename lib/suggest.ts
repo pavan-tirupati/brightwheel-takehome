@@ -51,6 +51,6 @@ export function suggestions(knowledge: Entry[], now = new Date()): string[] {
     .sort((a, b) => a.n - b.n)[0];
   if (ev) out.push(ev.e.facts?.["Permission slip"]?.startsWith("Required") ? `Do I need a permission slip for the ${ev.e.title.toLowerCase()}?` : `When is the ${ev.e.title.toLowerCase()}?`);
 
-  if (out.length < 3) out.push("How can I schedule a tour?");
+  if (out.length < 3) out.push("Running late for pickup");
   return out.slice(0, 4);
 }

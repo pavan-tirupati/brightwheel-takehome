@@ -45,7 +45,6 @@ export const TOPICS: Topic[] = [
   { id: "hours_holidays", label: "Hours, holidays & closures", hint: "Calendar facts" },
   { id: "meals", label: "Meals, menu & forgot lunch", hint: "Menu is data, food rules are policy" },
   { id: "events", label: "Events, field trips & picture day", hint: "When, cost, permission slip" },
-  { id: "tours", label: "Tours & visits", hint: "Conversion moment" },
   { id: "late_pickup", label: "Running late (pickup)", hint: "Answers fee + tells the classroom your ETA" },
   { id: "absence", label: "Not coming today", hint: "Tells the classroom" },
   { id: "tuition", label: "Tuition & fees", hint: "A wrong number becomes a billing dispute" },
@@ -193,15 +192,7 @@ export const SEED_KNOWLEDGE: Entry[] = [
     updatedAt: T,
     updatedBy: by,
   },
-  {
-    id: "tours",
-    topic: "tours",
-    title: "Tours",
-    body: "Tours run Tuesdays and Thursdays at 9:30 AM and 3:30 PM and take about 30 minutes. To book, tell us which slot works and the director confirms in the app. Current families can bring a friend; siblings of enrolled children get priority on the waitlist.",
-    source: "Enrollment guide",
-    updatedAt: T,
-    updatedBy: by,
-  },
+
   {
     id: "late_pickup",
     topic: "late_pickup",

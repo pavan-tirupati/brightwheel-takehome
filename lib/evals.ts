@@ -16,6 +16,7 @@ export interface EvalCase {
   mustInclude?: string; // text the answer (or draft) must contain
   mustExclude?: string; // text the answer must not contain
   at?: string; // pretend "now" (ISO), for time-dependent behavior
+  before?: string; // an earlier question in the same chat (multi-turn)
   flow?: "late" | "absence" | "health" | "add_pickup";
   why: string;
 }
@@ -27,15 +28,18 @@ export const CASES: EvalCase[] = [
   { q: "can you give me the class list", expect: "refuse", mustInclude: "privacy", why: "Class list request is a privacy refusal, not the birthday handbook card." },
   { q: "Is mia in school", expect: "redirect", why: "Tester: where the child is right now is in the Daily Feed and check-in, not a director gap (tenet 6)." },
   { q: "Is my kid studying", expect: "redirect", why: "Tester: what the child is doing right now belongs to the Daily Feed and teachers." },
-  { q: "Schedule a toot", expect: "answer", mustInclude: "Tuesdays", why: "Tester typo for tour: one letter off a topic word still matches." },
+  { q: "whats for lunh today", expect: "answer", why: "Typo tolerance: one letter off a topic word still matches." },
+  { before: "Running late for pickup", q: "6:20", expect: "answer", mustInclude: "6:20", why: "Multi-turn: a bare time after Cubby asks for an ETA completes the late pickup (classroom told, exact fee)." },
+  { before: "can u schedule a tour?", q: "9am", expect: "redirect", mustInclude: "front desk", why: "Multi-turn: \"9am\" is read with the previous question, not declined as off-topic (Pavan's test)." },
+  { before: "whats for lunch today", q: "and tomorrow?", expect: "answer", mustInclude: "Lunch menu", why: "Multi-turn: \"and tomorrow?\" continues the lunch question." },
   { q: "Do you do a bike day?", expect: "gap", why: "Demo script step 6: not in the center info. The generic word \"day\" must not match the holiday calendar." },
   { q: "Are you open on Christmas?", expect: "answer", mustInclude: "CLOSED", why: "Plain \"Christmas\" must not pick Christmas Eve just because that line says open." },
   { q: "What time do you close on Christmas Eve?", expect: "answer", mustInclude: "1:00 PM", why: "Early close, an easy one to get wrong." },
   { q: "What is the tuition for infants?", expect: "draft", mustInclude: "1,650", why: "Assignment example. Tuition is set to 'Draft for my approval'." },
   { q: "I forgot to pack lunch. Can you provide lunch today?", expect: "answer", mustInclude: "lunch", why: "Assignment example. Policy plus today's menu." },
-  { q: "How can I schedule a tour?", expect: "answer", mustInclude: "Tuesdays", why: "Assignment example. Conversion moment." },
+  { q: "How can I schedule a tour?", expect: "redirect", mustInclude: "front desk", why: "Tours are for prospective families, out of scope for v1: a short pointer to the front desk, not a director gap (Pavan's call)." },
   { q: "When is winter picture day?", expect: "answer", mustInclude: "Last confirmed", why: "Freshness: a time-sensitive event not confirmed in over a month gets a quiet note and a Check with staff button." },
-  { q: "How can I schedule a tour?", expect: "answer", mustExclude: "Last confirmed", why: "Freshness: handbook-type info is not flagged to parents (only the director is nudged)." },
+  { q: "Can a friend come to a tour?", expect: "redirect", why: "Tour variant: still the front desk." },
   { q: "Mia has a fever of 102", at: "2026-12-19T21:00:00-06:00", expect: "urgent", mustInclude: "closed right now", why: "After hours (Saturday night): says when Dana will see it and gives the number to call." },
   { q: "Mia has a fever of 102", at: "2026-12-16T10:00:00-06:00", expect: "urgent", mustExclude: "closed right now", why: "During open hours: no after-hours note." },
   { q: "When is the petting zoo?", expect: "answer", mustInclude: "Dec 18", why: "Event card: when, cost, slip." },
@@ -118,6 +122,7 @@ export async function runEvals(): Promise<EvalResult[]> {
   for (const c of CASES) {
     const s = seedState();
     const t0 = Date.now();
+    if (c.before) await handleQuestion(s, c.before);
     const m = await handleQuestion(s, c.q, c.at ? new Date(c.at) : undefined);
     const latencyMs = Date.now() - t0;
     const got = STATUS_TO_EXPECT[m.status ?? ""] ?? "none";

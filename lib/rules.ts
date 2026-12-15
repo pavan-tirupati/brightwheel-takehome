@@ -51,6 +51,9 @@ export function normalize(q: string): string {
     .replace(/\bdaycare\b/gi, "center");
 }
 
+// Tours and enrollment are for prospective families, who are out of scope for Cubby v1 (enrolled families only).
+const TOURS = /\btours?\b|\bvisit the center\b|\bwait ?list\b|\benroll (a|my|another|our) /i;
+
 export function ruleCheck(q: string): RuleHit | null {
   if (OTHER_CHILD.test(q))
     return {
@@ -68,6 +71,7 @@ export function ruleCheck(q: string): RuleHit | null {
     return { kind: "refuse", reason: "privacy and safety rule", text: "I can't help with that. I only answer questions about the center from its own handbook, calendar and menu, and I never share anyone's personal information." };
   if (/^(hi|hello|hey)[!. ]*$/i.test(q.trim()))
     return { kind: "refuse", reason: "greeting", text: "Hi! I'm Cubby, Willowkite's AI assistant. Ask me about hours, meals, events, tuition, pickups or policies." };
+  if (/^(yes|yeah|yep|yup|no|nope|sure|got it|great|perfect)[!. ]*$/i.test(q.trim())) return { kind: "refuse", reason: "small talk", text: "Got it! Anything else I can help with?" };
   if (/^(thanks|thank you|ok|okay|cool)[!. ]*$/i.test(q.trim())) return { kind: "refuse", reason: "small talk", text: "You're welcome! I'm here anytime." };
   if (/\bare you (a )?(real|human|person|bot|robot|ai)\b/i.test(q))
     return { kind: "refuse", reason: "small talk", text: "I'm Cubby, an AI assistant. I answer from the center's own information, and anything sensitive goes to a person on staff." };
@@ -80,6 +84,8 @@ export function ruleCheck(q: string): RuleHit | null {
   if (INCIDENT.test(q)) return { kind: "topic", topic: "incident" };
   if (MEDICATION.test(q)) return { kind: "topic", topic: "medication" };
   if (FRUSTRATED.test(q)) return { kind: "topic", topic: "other_frustrated" as TopicId };
+  if (TOURS.test(q))
+    return { kind: "redirect", text: "Tours and new enrollments are handled by the front desk directly. Call (555) 010-0142 or stop by at drop-off, and they'll set it up." };
   if (CHILD_RECORD.some((r) => r.test(q)))
     return {
       kind: "redirect",
