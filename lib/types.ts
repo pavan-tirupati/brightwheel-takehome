@@ -97,6 +97,8 @@ export interface InboxItem {
   taught?: boolean;
   /** For approval items: the request to approve. */
   pickupRequest?: { name: string; relation: string; scope: "today" | "permanent" };
+  /** The parent demo session, so the director reply lands in that parent chat. */
+  sid?: string;
 }
 
 export interface PickupPerson {
@@ -130,6 +132,8 @@ export interface LogEntry {
   latencyMs: number;
   sourceIds: string[];
   feedback?: "up" | "down";
+  /** Why a question was declined (privacy, small talk, off-topic). */
+  reason?: string;
 }
 
 export interface ClassroomNote {

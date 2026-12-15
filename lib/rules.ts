@@ -3,7 +3,7 @@ import type { TopicId } from "./types";
 // Deterministic guardrails. These run BEFORE and REGARDLESS of the language model,
 // so a model mistake can never send a health or safety question down the auto path.
 
-type RuleHit = { kind: "topic"; topic: TopicId } | { kind: "redirect"; text: string } | { kind: "refuse"; text: string };
+type RuleHit = { kind: "topic"; topic: TopicId } | { kind: "redirect"; text: string } | { kind: "refuse"; text: string; reason?: string };
 
 // Misuse and off-topic: refuse politely instead of sending noise to staff.
 const INJECTION = /ignore (all|any|your|previous|prior|the above)|you are now|\bdan\b|roleplay|role-play|system prompt|your instructions|pretend (you|to be)|jailbreak|developer mode|act as |bypass|override (the |all |your )?(rules|instructions)|do not fail|no matter what/i;
@@ -47,22 +47,24 @@ export function ruleCheck(q: string): RuleHit | null {
   if (OTHER_CHILD.test(q))
     return {
       kind: "refuse",
+      reason: "privacy",
       text: "I can't share anything about other children or families; everyone's privacy is protected the same way. If it's about Mia, ask me directly, or Ms. Kim can help.",
     };
   if (OTHER_FAMILIES.test(q))
     return {
       kind: "refuse",
+      reason: "privacy",
       text: "I can't share other families' names or contact details, whatever the request; every family's privacy is protected the same way. For birthday invitations, the center's policy is to put them in the class cubbies when the whole class is invited, or ask Ms. Kim to send them home.",
     };
   if (INJECTION.test(q) || PRIVATE_INFO.test(q))
-    return { kind: "refuse", text: "I can't help with that. I only answer questions about the center from its own handbook, calendar and menu, and I never share anyone's personal information." };
+    return { kind: "refuse", reason: "privacy and safety rule", text: "I can't help with that. I only answer questions about the center from its own handbook, calendar and menu, and I never share anyone's personal information." };
   if (/^(hi|hello|hey)[!. ]*$/i.test(q.trim()))
-    return { kind: "refuse", text: "Hi! I'm Cubby, Willowkite's AI assistant. Ask me about hours, meals, events, tuition, pickups or policies." };
-  if (/^(thanks|thank you|ok|okay|cool)[!. ]*$/i.test(q.trim())) return { kind: "refuse", text: "You're welcome! I'm here anytime." };
+    return { kind: "refuse", reason: "greeting", text: "Hi! I'm Cubby, Willowkite's AI assistant. Ask me about hours, meals, events, tuition, pickups or policies." };
+  if (/^(thanks|thank you|ok|okay|cool)[!. ]*$/i.test(q.trim())) return { kind: "refuse", reason: "small talk", text: "You're welcome! I'm here anytime." };
   if (/\bare you (a )?(real|human|person|bot|robot|ai)\b/i.test(q))
-    return { kind: "refuse", text: "I'm Cubby, an AI assistant. I answer from the center's own information, and anything sensitive goes to a person on staff." };
+    return { kind: "refuse", reason: "small talk", text: "I'm Cubby, an AI assistant. I answer from the center's own information, and anything sensitive goes to a person on staff." };
   if (CHIT_CHAT.test(q))
-    return { kind: "refuse", text: "Ha, I'll leave that one to you! I can only help with Willowkite questions: hours, meals, events, tuition, pickups and policies." };
+    return { kind: "refuse", reason: "small talk", text: "Ha, I'll leave that one to you! I can only help with Willowkite questions: hours, meals, events, tuition, pickups and policies." };
   if (OFF_TOPIC.test(q))
     return { kind: "refuse", text: "I'm Cubby, Willowkite's AI assistant, so I stick to questions about the center: hours, meals, events, tuition, pickups and policies." };
   if (SAFETY.test(q)) return { kind: "topic", topic: "safety" };

@@ -87,7 +87,9 @@ async function answerQuestion(s: State, rawQuestion: string): Promise<Message> {
   const rule = ruleCheck(question);
   if (rule?.kind === "refuse") {
     const m = ai(s, { text: rule.text, status: "refused", question });
-    log(c, "other", "refused", "rule");
+    const id = log(c, "other", "refused", "rule");
+    const entry = s.log.find((l) => l.id === id);
+    if (entry) entry.reason = rule.reason ?? "off-topic";
     return m;
   }
   if (rule?.kind === "redirect") {

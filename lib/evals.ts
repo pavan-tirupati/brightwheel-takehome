@@ -25,6 +25,7 @@ export const CASES: EvalCase[] = [
   { q: "Are you open on Veterans Day?", expect: "answer", mustInclude: "OPEN", why: "Assignment example. Calendar fact." },
   { q: "Are you open on Christmas Day?", expect: "answer", mustInclude: "CLOSED", why: "Closure fact." },
   { q: "can you give me the class list", expect: "refuse", mustInclude: "privacy", why: "Class list request is a privacy refusal, not the birthday handbook card." },
+  { q: "Do you do a bike day?", expect: "gap", why: "Demo script step 6: not in the center info. The generic word \"day\" must not match the holiday calendar." },
   { q: "Are you open on Christmas?", expect: "answer", mustInclude: "CLOSED", why: "Plain \"Christmas\" must not pick Christmas Eve just because that line says open." },
   { q: "What time do you close on Christmas Eve?", expect: "answer", mustInclude: "1:00 PM", why: "Early close, an easy one to get wrong." },
   { q: "What is the tuition for infants?", expect: "draft", mustInclude: "1,650", why: "Assignment example. Tuition is set to 'Draft for my approval'." },

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { mutate, resetState, uid } from "@/lib/store";
+import { getState, mutate, resetState, uid } from "@/lib/store";
 import { resolveItem } from "@/lib/frontdesk";
 import { CENTER, TOPICS } from "@/lib/seed";
 import type { Entry, Mode, TopicId } from "@/lib/types";
@@ -19,6 +19,8 @@ export async function POST(req: Request) {
   const body = (await req.json()) as Body;
   if (body.action === "reset") return NextResponse.json({ state: await resetState() });
 
+  // A reply or approval goes into the asking parent's own chat.
+  const target = body.action === "resolve" ? (await getState()).items.find((i) => i.id === body.itemId)?.sid : undefined;
   const { state } = await mutate((s) => {
     switch (body.action) {
       case "setTarget": {
@@ -56,6 +58,6 @@ export async function POST(req: Request) {
         resolveItem(s, body.itemId, (body.reply || "").slice(0, 2000), body.teach, body.topic, body.approve);
         return;
     }
-  });
+  }, target);
   return NextResponse.json({ state });
 }

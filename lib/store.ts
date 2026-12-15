@@ -1,33 +1,24 @@
 import { cookies } from "next/headers";
 import { seedState } from "./seed";
-import type { State } from "./types";
+import type { Message, State } from "./types";
 
-// Store so the operator's edits show up in the parent view. One document per browser session,
-// so reviewers testing at the same time never see each other's questions.
-// Production: Upstash Redis (free tier, added through the Vercel Marketplace),
-// reached over its REST API with plain fetch, no SDK.
-// Local dev without Redis: an in-memory copy (works for one server process only).
-// Trade-off: the whole demo state is one JSON document. Simple and fast to
-// build, but two writes at the same instant can overwrite each other. A real
-// build would use a database with per-record writes.
+// Demo store, modeled on the real product: ONE center (knowledge, trust dial, inbox, activity)
+// shared by every tester, and a PRIVATE chat per browser session (cookie set in middleware.ts).
+// So the director sees every parent's questions, but parents never see each other's chats.
+// Production: Upstash Redis over its REST API with plain fetch. Local dev: in-memory copy.
+// Trade-off: the center is one JSON document. On save we re-read it and merge field by field
+// (and inbox/activity entries by id), so two testers asking at once don't wipe each other's items.
+// A real build would use a database with per-record writes.
 
 const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-const KEY = "frontdesk:state:v2";
-const TTL = 60 * 60 * 24 * 30; // a demo session lives 30 days
+const CENTER_KEY = "frontdesk:center:v3";
+const chatKey = (sid: string) => `frontdesk:chat:v3:${sid}`;
+const CHAT_TTL = 60 * 60 * 24 * 30; // a parent demo chat lives 30 days
 
-// One state document per browser session (cookie set in middleware.ts).
-async function key(): Promise<string> {
-  let sid = "shared";
-  try {
-    const v = (await cookies()).get("fd_sid")?.value;
-    if (v && /^[a-z0-9]{8,40}$/i.test(v)) sid = v;
-  } catch {}
-  return `${KEY}:${sid}`;
-}
-
-const g = globalThis as unknown as { __fdStates?: Map<string, State> };
-const mem = () => (g.__fdStates ??= new Map());
+type Center = Omit<State, "messages">;
+const g = globalThis as unknown as { __fdMem?: Map<string, string> };
+const mem = () => (g.__fdMem ??= new Map());
 
 async function redis(cmd: unknown[]): Promise<unknown> {
   const res = await fetch(URL_!, {
@@ -43,40 +34,90 @@ async function redis(cmd: unknown[]): Promise<unknown> {
 
 export const storeKind = URL_ && TOKEN ? "redis" : "memory";
 
-export async function getState(): Promise<State> {
-  const k = await key();
-  if (storeKind === "redis") {
-    const raw = (await redis(["GET", k])) as string | null;
-    if (raw) return JSON.parse(raw) as State;
-    const s = seedState();
-    await redis(["SET", k, JSON.stringify(s), "EX", TTL]);
-    return s;
-  }
-  if (!mem().has(k)) mem().set(k, seedState());
-  return mem().get(k)!;
+async function kvGet(k: string): Promise<string | null> {
+  return storeKind === "redis" ? ((await redis(["GET", k])) as string | null) : (mem().get(k) ?? null);
+}
+async function kvSet(k: string, v: string, ttl?: number): Promise<void> {
+  if (storeKind === "redis") await redis(ttl ? ["SET", k, v, "EX", ttl] : ["SET", k, v]);
+  else mem().set(k, v);
+}
+
+export async function currentSid(): Promise<string> {
+  try {
+    const v = (await cookies()).get("fd_sid")?.value;
+    if (v && /^[a-z0-9]{8,40}$/i.test(v)) return v;
+  } catch {}
+  return "shared";
+}
+
+function seedCenter(): Center {
+  const { messages: _m, ...c } = seedState();
+  return c;
+}
+
+async function readCenter(): Promise<Center> {
+  const raw = await kvGet(CENTER_KEY);
+  if (raw) return JSON.parse(raw) as Center;
+  const c = seedCenter();
+  await kvSet(CENTER_KEY, JSON.stringify(c));
+  return c;
+}
+
+// What each loaded state looked like when read, so a save only overwrites what this request changed.
+type Snap = { sid: string; fields: Record<string, string>; ids: Record<string, Map<string, string>> };
+const snaps = new WeakMap<State, Snap>();
+const SCALAR = ["knowledge", "modes", "pickupList", "urgentTargetMin"] as const;
+const LISTS = ["items", "log", "classroom"] as const;
+
+export async function getState(sid?: string): Promise<State> {
+  const id = sid ?? (await currentSid());
+  const [c, rawChat] = await Promise.all([readCenter(), kvGet(chatKey(id))]);
+  const messages: Message[] = rawChat ? JSON.parse(rawChat) : seedState().messages;
+  const s: State = { ...c, messages };
+  const fields: Record<string, string> = {};
+  for (const f of SCALAR) fields[f] = JSON.stringify(c[f] ?? null);
+  const ids: Record<string, Map<string, string>> = {};
+  for (const f of LISTS) ids[f] = new Map((c[f] as { id: string }[]).map((e) => [e.id, JSON.stringify(e)]));
+  snaps.set(s, { sid: id, fields, ids });
+  return s;
 }
 
 export async function saveState(s: State): Promise<void> {
-  s.version += 1;
-  const k = await key();
-  if (storeKind === "redis") {
-    await redis(["SET", k, JSON.stringify(s), "EX", TTL]);
-  } else {
-    mem().set(k, s);
+  const snap = snaps.get(s);
+  const sid = snap?.sid ?? (await currentSid());
+  for (const it of s.items) if (!it.sid) it.sid = sid;
+  const cur = await readCenter();
+  const next = { ...cur } as Center & Record<string, unknown>;
+  for (const f of SCALAR) if (!snap || JSON.stringify(s[f] ?? null) !== snap.fields[f]) (next as Record<string, unknown>)[f] = s[f];
+  for (const f of LISTS) {
+    const mine = s[f] as { id: string }[];
+    const before = snap?.ids[f] ?? new Map();
+    const changed = new Map(mine.filter((e) => before.get(e.id) !== JSON.stringify(e)).map((e) => [e.id, e]));
+    const added = mine.filter((e) => !before.has(e.id));
+    const others = (cur[f] as { id: string }[]).map((e) => changed.get(e.id) ?? e).filter((e) => !added.some((a) => a.id === e.id));
+    (next as Record<string, unknown>)[f] = [...added, ...others].slice(0, f === "log" ? 300 : 200);
   }
+  next.version = Math.max(cur.version, s.version) + 1;
+  s.version = next.version;
+  await Promise.all([kvSet(CENTER_KEY, JSON.stringify(next)), kvSet(chatKey(sid), JSON.stringify(s.messages), CHAT_TTL)]);
 }
 
-/** Read, change, write. */
-export async function mutate<T>(fn: (s: State) => T | Promise<T>): Promise<{ state: State; result: T }> {
-  const s = await getState();
+/** Read, change, write. `sid` picks whose chat to use (the director's reply goes to that parent's chat). */
+export async function mutate<T>(fn: (s: State) => T | Promise<T>, sid?: string): Promise<{ state: State; result: T }> {
+  const s = await getState(sid);
   const result = await fn(s);
   await saveState(s);
   return { state: s, result };
 }
 
+/** Demo reset: the center goes back to its starting data for everyone, and this browser's chat starts over. */
 export async function resetState(): Promise<State> {
+  const sid = await currentSid();
   const s = seedState();
-  await saveState(s);
+  const cur = await readCenter();
+  s.version = cur.version + 1;
+  const { messages, ...c } = s;
+  await Promise.all([kvSet(CENTER_KEY, JSON.stringify(c)), kvSet(chatKey(sid), JSON.stringify(messages), CHAT_TTL)]);
   return s;
 }
 

@@ -88,7 +88,7 @@ const TOPIC_WORDS: Partial<Record<TopicId, string[]>> = {
   enrollment: ["withdraw", "part time", "part-time", "schedule change", "notice"],
 };
 
-const STOP = new Set(["the", "and", "are", "you", "for", "what", "can", "how", "does", "your", "with", "this", "that", "will", "have", "she", "her", "his", "him", "mia", "there", "when", "about", "any", "from", "today", "need", "much", "time", "is", "do"]);
+const STOP = new Set(["the", "and", "are", "you", "for", "what", "can", "how", "does", "your", "with", "this", "that", "will", "have", "she", "her", "his", "him", "mia", "there", "when", "about", "any", "from", "today", "need", "much", "time", "is", "do", "day", "days", "week"]);
 
 function words(s: string): string[] {
   // Lowercase, drop punctuation, crude plural stemming ("tours" -> "tour").
@@ -169,7 +169,9 @@ export function dataMatch(question: string, knowledge: Entry[], now = new Date()
   // No topic keyword: only accept a strong overlap (this is how operator-taught answers get found offline).
   if (topic === "other") {
     const h = hits[0];
-    if (h && h.score >= 2) return { topic: h.e.topic, topicScore: 0, poolSize: 1, runnerUp: hits[1]?.score ?? 0, hits: [h] };
+    // A director-taught answer was written for this exact kind of question, so one clear keyword is enough.
+    const taught = h && h.e.source.startsWith("Answered by") && h.score >= 1 && (hits[1]?.score ?? 0) < h.score;
+    if (h && (h.score >= 2 || taught)) return { topic: h.e.topic, topicScore: 0, poolSize: 1, runnerUp: hits[1]?.score ?? 0, hits: [h] };
     return { topic, topicScore, poolSize: 0, runnerUp: 0, hits: [] };
   }
   // A second source only for meals (forgot-lunch policy plus today's menu); elsewhere it is noise.
@@ -280,7 +282,7 @@ async function geminiCall(question: string, knowledge: Entry[]): Promise<Classif
 
 function confidentEnough(m: Match): boolean {
   const best = m.hits[0]?.score ?? 0;
-  if (m.topicScore === 0) return best >= 2; // operator-taught entries found by strong overlap
+  if (m.topicScore === 0) return best >= 2 || (best >= 1 && !!m.hits[0]?.e.source.startsWith("Answered by")); // operator-taught entries
   // A single-word hit counts only when it clearly beats every other entry.
   return best >= 2 || (best >= 1 && (m.poolSize === 1 || m.runnerUp < best));
 }
