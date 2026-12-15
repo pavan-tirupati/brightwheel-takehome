@@ -119,7 +119,36 @@ function overlap(text: string, qw: Set<string>): number {
   return n;
 }
 
+// Typo tolerance: when nothing matched, a word one letter away from a topic word ("toot" -> "tour") is read as that word.
+function oneEdit(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+function fixTypos(q: string): string {
+  const vocab = Object.values(TOPIC_WORDS).flat().filter((w) => !w.includes(" ") && w.length >= 4) as string[];
+  return q.replace(/[a-z]{4,}/gi, (w) => {
+    const lw = w.toLowerCase();
+    if (vocab.includes(lw) || STOP.has(lw)) return w;
+    // One letter off, or two letters off when the start matches ("toot" -> "tour").
+    const near = (v: string) => oneEdit(lw, v) || (v.length === lw.length && v.slice(0, 2) === lw.slice(0, 2) && [...v].filter((c, i) => c !== lw[i]).length <= 2);
+    return vocab.find(near) ?? w;
+  });
+}
+
 export function dataMatch(question: string, knowledge: Entry[], now = new Date()): Match {
+  const m = dataMatchExact(question, knowledge, now);
+  if (m.topic !== "other" || m.hits.length) return m;
+  const fixed = fixTypos(question);
+  return fixed === question ? m : dataMatchExact(fixed, knowledge, now);
+}
+
+function dataMatchExact(question: string, knowledge: Entry[], now = new Date()): Match {
   const q = question.toLowerCase();
   let topic: TopicId = "other";
   let topicScore = 0;

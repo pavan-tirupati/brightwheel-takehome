@@ -23,6 +23,11 @@ const MEDICATION = /tylenol|motrin|advil|ibuprofen|acetaminophen|medicine|medica
 const CHILD_RECORD = [
   /\b(did|has|was|is)\s+(mia|my (kid|child|son|daughter|baby)|she|he)\b.{0,30}\b(nap|sleep|slept|eat|ate|poop|potty|diaper|drink)/i,
   /\bhow (long|much) did (mia|she|he|my)/i,
+  // Where the child is or what they're doing right now: the Daily Feed and check-in show it live.
+  /\b(is|was|did)\s+(mia|my (kid|child|son|daughter|baby)|she|he)\s+(in|at|still at|get to|arrive|make it|checked in|there)\b/i,
+  /\b(is|was)\s+(mia|my (kid|child|son|daughter|baby)|she|he)\s+(?!going|coming|getting|being|allowed|able|sick|ill)\w+ing\b/i,
+  /\bhow (is|was|'?s) (mia|my (kid|child|son|daughter|baby)|she|he)( doing)?\b/i,
+  /\bwhat('?s| is) (mia|my (kid|child|son|daughter|baby)|she|he) (doing|up to)\b/i,
 ];
 const BILLING_RECORD = /\bmy (balance|bill|invoice|statement|account balance)\b|how much do i owe|did my (payment|autopay)/i;
 

@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { seedState } from "./seed";
-import type { Message, State } from "./types";
+import type { InboxItem, LogEntry, Message, State } from "./types";
 
 // Demo store, modeled on the real product: ONE center (knowledge, trust dial, inbox, activity)
 // shared by every tester, and a PRIVATE chat per browser session (cookie set in middleware.ts).
@@ -98,6 +98,7 @@ export async function saveState(s: State): Promise<void> {
   const snap = snaps.get(s);
   const sid = snap?.sid ?? (await currentSid());
   for (const it of s.items) if (!it.sid) it.sid = sid;
+  for (const l of s.log) if (!l.sid) l.sid = sid;
   const merge = <T extends { id: string }>(cur: T[], mine: T[], before: Map<string, string>): T[] => {
     const changed = new Map(mine.filter((e) => before.get(e.id) !== JSON.stringify(e)).map((e) => [e.id, e]));
     const added = mine.filter((e) => !before.has(e.id));
@@ -112,6 +113,14 @@ export async function saveState(s: State): Promise<void> {
     for (const f of LISTS) {
       const merged = merge(cur[f] as { id: string }[], s[f] as { id: string }[], snap?.ids[f] ?? new Map());
       (next as Record<string, unknown>)[f] = merged.slice(0, f === "log" ? 300 : 200);
+    }
+    // Number each tester the first time they ask something, and stamp it on their new rows.
+    const fresh = [...(next.items as InboxItem[]), ...(next.log as LogEntry[])].filter((e) => e.sid === sid && e.tester === undefined);
+    if (fresh.length) {
+      const testers = { ...(cur.testers ?? {}) };
+      if (!testers[sid]) testers[sid] = Math.max(0, ...Object.values(testers)) + 1;
+      next.testers = testers;
+      for (const e of fresh) e.tester = testers[sid];
     }
     next.version = version = Math.max(cur.version, s.version) + 1;
     return JSON.stringify(next);

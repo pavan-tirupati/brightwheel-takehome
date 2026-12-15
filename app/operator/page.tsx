@@ -219,7 +219,7 @@ function ApprovalCard({ item, post, now }: { item: InboxItem; post: Post; now: n
     <div className="card border-amber-200 p-3">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-[11px] text-slate-400">Pickup list request · {FAMILY.parent} ({FAMILY.child}, {FAMILY.classroom}){item.sid && item.sid !== "shared" ? <span className="ml-1 rounded bg-slate-100 px-1 text-slate-500">demo chat {item.sid.slice(0, 4)}</span> : null}</div>
+          <div className="text-[11px] text-slate-400">Pickup list request · <Who tester={item.tester} /></div>
           <div className="text-sm font-medium text-slate-800">
             Add {r.name} ({r.relation}), {r.scope === "today" ? "today only" : "permanently"}
           </div>
@@ -257,7 +257,7 @@ function ReplyCard({ item, post, now, target }: { item: InboxItem; post: Post; n
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="text-[11px] text-slate-400">
-            {topicLabel(item.topic)} · {FAMILY.parent} ({FAMILY.child}, {FAMILY.classroom}){item.sid && item.sid !== "shared" ? <span className="ml-1 rounded bg-slate-100 px-1 text-slate-500">demo chat {item.sid.slice(0, 4)}</span> : null}
+            {topicLabel(item.topic)} · <Who tester={item.tester} />
           </div>
           <div className="text-sm font-medium text-slate-800">“{item.question}”</div>
           {item.details && <div className="mt-1 rounded bg-rose-50 px-2 py-1 text-xs text-rose-900">{item.kind === "urgent" ? "Parent added: " : ""}{item.details}</div>}
@@ -539,7 +539,12 @@ function Activity({ state }: { state: State }) {
           return (
             <div key={l.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm ${l.outcome === "gap" || l.feedback === "down" ? "bg-amber-50" : ""}`}>
               <span className="w-16 shrink-0 text-xs text-slate-400">{clock(l.at)}</span>
-              <span className="min-w-0 flex-1 text-slate-800">{l.question}</span>
+              <span className="min-w-0 flex-1">
+                <span className="text-slate-800">{l.question}</span>
+                <span className="block text-[11px] text-slate-400">
+                  <Who tester={l.tester} />
+                </span>
+              </span>
               {l.outcome !== "refused" && <span className="text-xs text-slate-500">{topicLabel(l.topic)}</span>}
               <span className={`rounded px-1.5 py-0.5 text-[11px] ${cls}`}>{label}</span>
               {l.feedback && <span className="text-xs">{l.feedback === "up" ? "👍" : "👎"}</span>}
@@ -575,5 +580,15 @@ function FreshnessNudges({ state, post }: { state: State; post: Post }) {
         ))}
       </div>
     </div>
+  );
+}
+
+// Who asked. Every demo tester plays the same fictional family, so a tester number tells them apart.
+function Who({ tester }: { tester?: number }) {
+  return (
+    <>
+      {FAMILY.parent} · {FAMILY.child} ({FAMILY.classroom.replace(/ \(.*\)$/, "")})
+      {tester ? <span className="ml-1 rounded bg-slate-100 px-1 text-slate-500">Tester {tester}</span> : null}
+    </>
   );
 }

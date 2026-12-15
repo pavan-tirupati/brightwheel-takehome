@@ -99,6 +99,8 @@ export interface InboxItem {
   pickupRequest?: { name: string; relation: string; scope: "today" | "permanent" };
   /** The parent demo session, so the director reply lands in that parent chat. */
   sid?: string;
+  /** Demo tester number for that session, so the director can tell testers apart. */
+  tester?: number;
 }
 
 export interface PickupPerson {
@@ -134,6 +136,8 @@ export interface LogEntry {
   feedback?: "up" | "down";
   /** Why a question was declined (privacy, small talk, off-topic). */
   reason?: string;
+  sid?: string;
+  tester?: number;
 }
 
 export interface ClassroomNote {
@@ -154,4 +158,6 @@ export interface State {
   pickupList?: PickupPerson[];
   /** The director's own target for replying to urgent messages, in minutes. */
   urgentTargetMin?: number;
+  /** Demo only: browser session -> tester number. */
+  testers?: Record<string, number>;
 }
