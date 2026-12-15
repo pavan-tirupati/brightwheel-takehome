@@ -122,7 +122,8 @@ export async function saveState(s: State): Promise<void> {
     (raw) => {
       const cur: Message[] = raw ? JSON.parse(raw) : seedState().messages;
       const merged = merge(cur, s.messages, snap?.chat ?? new Map());
-      return JSON.stringify(merged.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)));
+      const key = (m: Message) => (m.id === "welcome" ? "" : m.at); // greeting always first
+      return JSON.stringify(merged.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)));
     },
     CHAT_TTL,
   );
